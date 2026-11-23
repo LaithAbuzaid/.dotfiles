@@ -1,0 +1,8 @@
+{
+    "redhat.telemetry.enabled": false,
+    "workbench.colorTheme": "Catppuccin Mocha",
+    "editor.fontSize": 20,
+    "files.autoSave": "afterDelay",
+    "editor.fontFamily": "'JetBrainsMono Nerd Font', 'JetBrainsMono NF', monospace",
+    "code-runner.runInTerminal": true
+}

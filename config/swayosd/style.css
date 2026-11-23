@@ -1,0 +1,43 @@
+/* SwayOSD — Noir Obsidian & Blood Crimson */
+
+window#osd {
+    border-radius: 8px;
+    border: 2px solid #C81018;
+    background: #110C0E;
+}
+
+window#osd #container {
+    margin: 10px 14px;
+}
+
+window#osd image,
+window#osd label {
+    color: #EAE0E0;
+    font-family: "JetBrainsMono Nerd Font", monospace;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+window#osd progressbar,
+window#osd segmentedprogress {
+    min-height: 6px;
+    border-radius: 4px;
+    background: transparent;
+    border: none;
+}
+
+window#osd trough,
+window#osd segment {
+    min-height: inherit;
+    border-radius: inherit;
+    border: none;
+    background: #24181C;
+}
+
+window#osd progress,
+window#osd segment.active {
+    min-height: inherit;
+    border-radius: inherit;
+    border: none;
+    background: #C81018;
+}

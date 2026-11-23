@@ -1,0 +1,185 @@
+[ColorEffects:Disabled]
+Color=9,7,8
+ColorAmount=0.35
+ColorEffect=2
+ContrastAmount=0.25
+ContrastEffect=1
+IntensityAmount=-0.1
+IntensityEffect=0
+
+[ColorEffects:Inactive]
+ChangeSelectionColor=true
+Color=9,7,8
+ColorAmount=0.05
+ColorEffect=2
+ContrastAmount=0.0
+ContrastEffect=0
+Enable=false
+IntensityAmount=0
+IntensityEffect=0
+
+[Colors:Button]
+BackgroundAlternate=36,24,28
+BackgroundNormal=26,18,21
+DecorationFocus=200,16,24
+DecorationHover=217,30,42
+ForegroundActive=242,68,85
+ForegroundInactive=166,146,149
+ForegroundLink=242,68,85
+ForegroundNegative=242,68,85
+ForegroundNeutral=212,155,84
+ForegroundNormal=234,224,224
+ForegroundPositive=110,168,123
+ForegroundVisited=168,84,112
+
+[Colors:Complementary]
+BackgroundAlternate=9,7,8
+BackgroundNormal=17,12,14
+DecorationFocus=200,16,24
+DecorationHover=217,30,42
+ForegroundActive=242,68,85
+ForegroundInactive=166,146,149
+ForegroundLink=242,68,85
+ForegroundNegative=242,68,85
+ForegroundNeutral=212,155,84
+ForegroundNormal=234,224,224
+ForegroundPositive=110,168,123
+ForegroundVisited=168,84,112
+
+[Colors:Header]
+BackgroundAlternate=26,18,21
+BackgroundNormal=17,12,14
+DecorationFocus=200,16,24
+DecorationHover=217,30,42
+ForegroundActive=242,68,85
+ForegroundInactive=166,146,149
+ForegroundLink=242,68,85
+ForegroundNegative=242,68,85
+ForegroundNeutral=212,155,84
+ForegroundNormal=234,224,224
+ForegroundPositive=110,168,123
+ForegroundVisited=168,84,112
+
+[Colors:Header][Inactive]
+BackgroundAlternate=26,18,21
+BackgroundNormal=17,12,14
+DecorationFocus=200,16,24
+DecorationHover=217,30,42
+ForegroundActive=242,68,85
+ForegroundInactive=110,91,94
+ForegroundLink=242,68,85
+ForegroundNegative=242,68,85
+ForegroundNeutral=212,155,84
+ForegroundNormal=166,146,149
+ForegroundPositive=110,168,123
+ForegroundVisited=168,84,112
+
+[Colors:Selection]
+BackgroundAlternate=158,20,32
+BackgroundNormal=200,16,24
+DecorationFocus=242,68,85
+DecorationHover=217,30,42
+ForegroundActive=255,255,255
+ForegroundInactive=234,224,224
+ForegroundLink=255,230,232
+ForegroundNegative=255,230,232
+ForegroundNeutral=255,240,210
+ForegroundNormal=255,255,255
+ForegroundPositive=220,255,228
+ForegroundVisited=240,200,214
+
+[Colors:Tooltip]
+BackgroundAlternate=17,12,14
+BackgroundNormal=26,18,21
+DecorationFocus=200,16,24
+DecorationHover=217,30,42
+ForegroundActive=242,68,85
+ForegroundInactive=166,146,149
+ForegroundLink=242,68,85
+ForegroundNegative=242,68,85
+ForegroundNeutral=212,155,84
+ForegroundNormal=234,224,224
+ForegroundPositive=110,168,123
+ForegroundVisited=168,84,112
+
+[Colors:View]
+BackgroundAlternate=17,12,14
+BackgroundNormal=9,7,8
+DecorationFocus=200,16,24
+DecorationHover=217,30,42
+ForegroundActive=242,68,85
+ForegroundInactive=166,146,149
+ForegroundLink=242,68,85
+ForegroundNegative=242,68,85
+ForegroundNeutral=212,155,84
+ForegroundNormal=234,224,224
+ForegroundPositive=110,168,123
+ForegroundVisited=168,84,112
+
+[Colors:Window]
+BackgroundAlternate=26,18,21
+BackgroundNormal=17,12,14
+DecorationFocus=200,16,24
+DecorationHover=217,30,42
+ForegroundActive=242,68,85
+ForegroundInactive=166,146,149
+ForegroundLink=242,68,85
+ForegroundNegative=242,68,85
+ForegroundNeutral=212,155,84
+ForegroundNormal=234,224,224
+ForegroundPositive=110,168,123
+ForegroundVisited=168,84,112
+
+[General]
+AccentColor=200,16,24
+BrowserApplication=brave-origin-nightly.desktop
+ColorScheme=NoirCrimson
+LastUsedCustomAccentColor=200,16,24
+TerminalApplication=kitty
+TerminalService=kitty.desktop
+UseSystemBell=true
+XftAntialias=true
+XftHintStyle=hintslight
+XftSubPixel=none
+fixed=JetBrainsMono Nerd Font,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0
+font=JetBrainsMono Nerd Font,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0
+menuFont=JetBrainsMono Nerd Font,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0
+smallestReadableFont=JetBrainsMono Nerd Font,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0
+toolBarFont=JetBrainsMono Nerd Font,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0
+
+[Icons]
+Theme=Papirus-Dark-Crimson
+
+[KDE]
+AnimationDurationFactor=0.35355339059327373
+DndBehavior=MoveIfSameDevice
+LookAndFeelPackage=Catppuccin-Mocha-Mauve
+contrast=4
+frameContrast=0.18
+widgetStyle=breeze
+
+[KFileDialog Settings]
+Allow Expansion=false
+Automatically select filename extension=true
+Breadcrumb Navigation=false
+Decoration position=0
+Show Full Path=false
+Show Inline Previews=true
+Show Preview=false
+Show Speedbar=true
+Show hidden files=false
+Sort by=Name
+Sort directories first=true
+Sort hidden files last=false
+Sort reversed=false
+Speedbar Width=140
+View Style=DetailTree
+
+[WM]
+activeBackground=17,12,14
+activeBlend=234,224,224
+activeFont=JetBrainsMono Nerd Font,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0
+activeForeground=234,224,224
+inactiveBackground=9,7,8
+inactiveBlend=166,146,149
+inactiveForeground=166,146,149

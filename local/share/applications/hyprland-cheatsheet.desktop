@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Hyprland Keybinds / Cheat Sheet
+GenericName=Keybind Reference
+Comment=Searchable Hyprland command cheat sheet (Super + / or Super + F1)
+Exec=__HOME__/.config/hypr/scripts/keybinds-cheatsheet.sh
+Icon=preferences-desktop-keyboard-shortcuts
+Terminal=false
+Categories=Utility;
+Keywords=hyprland;keybinds;shortcuts;cheatsheet;help;keys;hotkeys;

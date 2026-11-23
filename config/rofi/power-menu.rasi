@@ -1,0 +1,26 @@
+/* Power Menu Overlay */
+
+@import "~/.config/rofi/noir-crimson.rasi"
+
+window {
+    width: 260px;
+}
+
+mainbox {
+    children: [ listview ];
+}
+
+listview {
+    lines:        5;
+    columns:      1;
+    fixed-height: true;
+    spacing:      6px;
+}
+
+element {
+    padding: 8px 12px;
+}
+
+element-icon {
+    enabled: false;
+}

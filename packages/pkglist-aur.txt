@@ -1,0 +1,10 @@
+elyprismlauncher
+lib32-libcanberra
+linux-firmware-meta
+logmein-hamachi
+neofetch
+plasma6-applets-panel-colorizer
+protonup-qt-bin
+spotify
+vscodium-bin
+woeusb-ng

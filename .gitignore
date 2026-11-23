@@ -1,0 +1,35 @@
+# Python caches
+__pycache__/
+*.pyc
+*.pyo
+
+# Logs, backups, editor swap/temp files
+*.log
+*.bak
+*.bak.*
+*~
+*.swp
+.DS_Store
+*.tar.gz
+*.tar.xz
+*.zip
+.config-backup-*
+.dotfiles-backup-*
+
+# Sensitive / runtime / browser databases & keys
+*.sqlite
+*.sqlite-*
+*.db
+cookies*
+logins.json
+key4.db
+places.sqlite
+.env
+.env.*
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+
+# Generated icon cache
+icon-theme.cache

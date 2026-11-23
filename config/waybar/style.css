@@ -1,0 +1,208 @@
+/* Noir Obsidian & Blood Crimson — Waybar (28px, 1366x768) */
+
+* {
+    font-family: "JetBrainsMono Nerd Font", monospace;
+    font-size: 11px;
+    font-weight: 500;
+    min-height: 0;
+    border: none;
+    border-radius: 0;
+}
+
+window#waybar {
+    background-color: #110C0E;
+    color: #EAE0E0;
+    border-bottom: 1px solid #3D0A0E;
+}
+
+tooltip {
+    background-color: #110C0E;
+    border: 1px solid #6B0F16;
+    border-radius: 6px;
+}
+
+tooltip label {
+    color: #EAE0E0;
+    padding: 4px 6px;
+}
+
+#custom-launcher {
+    color: #C81018;
+    font-size: 14px;
+    padding: 0 10px 0 12px;
+}
+
+#custom-launcher:hover {
+    color: #F24455;
+}
+
+#workspaces {
+    margin: 3px 6px 3px 0;
+    padding: 0 2px;
+    background-color: #1A1215;
+    border-radius: 5px;
+    border: 1px solid #2F2025;
+}
+
+#workspaces button {
+    padding: 0 7px;
+    margin: 2px 1px;
+    color: #6E5B5E;
+    background-color: transparent;
+    border-radius: 4px;
+    transition: background-color 150ms ease, color 150ms ease;
+}
+
+#workspaces button.occupied {
+    color: #A69295;
+    background-color: #24181C;
+}
+
+#workspaces button.active {
+    color: #EAE0E0;
+    background-color: #C81018;
+    font-weight: 700;
+}
+
+#workspaces button.urgent {
+    color: #EAE0E0;
+    background-color: #F24455;
+}
+
+#workspaces button:hover {
+    color: #EAE0E0;
+    background-color: #3D0A0E;
+}
+
+#window {
+    color: #A69295;
+    padding: 0 8px;
+}
+
+#clock {
+    color: #EAE0E0;
+    font-weight: 600;
+    padding: 0 10px;
+}
+
+#custom-media {
+    background-color: #1A1215;
+    color: #A69295;
+    border: 1px solid #3D0A0E;
+    border-radius: 5px;
+    margin: 3px 4px;
+    padding: 0 8px;
+}
+
+#custom-media.playing {
+    color: #EAE0E0;
+    border-color: #6B0F16;
+}
+
+#custom-media:not(.stopped):hover {
+    border-color: #C81018;
+    color: #EAE0E0;
+}
+
+#custom-media.stopped {
+    background: transparent;
+    border: none;
+    margin: 0;
+    padding: 0;
+}
+
+#language,
+#network,
+#bluetooth,
+#wireplumber,
+#cpu,
+#memory,
+#battery,
+#custom-dnd,
+#tray,
+#custom-cheatsheet,
+#custom-power {
+    padding: 0 7px;
+    margin: 3px 2px;
+    background-color: #1A1215;
+    color: #EAE0E0;
+    border-radius: 5px;
+    border: 1px solid #24181C;
+}
+
+#language {
+    color: #D91E2A;
+    font-weight: 700;
+}
+
+#network.disconnected,
+#bluetooth.disabled,
+#wireplumber.muted {
+    color: #6E5B5E;
+}
+
+#cpu:hover,
+#memory:hover,
+#wireplumber:hover {
+    border-color: #C81018;
+}
+
+#cpu.warning,
+#memory.warning {
+    color: #F24455;
+    border-color: #6B0F16;
+}
+
+#cpu.critical,
+#memory.critical {
+    color: #F24455;
+    background-color: #3D0A0E;
+    border-color: #C81018;
+}
+
+#battery.charging,
+#battery.plugged {
+    color: #6EA87B;
+}
+
+#battery.warning:not(.charging) {
+    color: #D49B54;
+    border-color: #6B0F16;
+}
+
+#battery.critical:not(.charging) {
+    color: #EAE0E0;
+    background-color: #C81018;
+    border-color: #F24455;
+}
+
+#custom-dnd.dnd {
+    color: #F24455;
+    border-color: #6B0F16;
+}
+
+#tray {
+    padding: 0 6px;
+}
+
+#custom-cheatsheet {
+    color: #A69295;
+    padding: 0 8px;
+}
+
+#custom-cheatsheet:hover {
+    background-color: #3D0A0E;
+    border-color: #C81018;
+    color: #EAE0E0;
+}
+
+#custom-power {
+    color: #D91E2A;
+    padding: 0 9px;
+    margin-right: 6px;
+}
+
+#custom-power:hover {
+    background-color: #C81018;
+    color: #EAE0E0;
+}

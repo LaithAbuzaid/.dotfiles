@@ -1,0 +1,44 @@
+palette = "noir_crimson"
+add_newline = false
+
+format = """
+$directory\
+$git_branch\
+$git_status\
+$character"""
+
+[directory]
+style = "bold fg_primary"
+truncation_length = 3
+truncation_symbol = "…/"
+
+[git_branch]
+symbol = " "
+style = "bold crimson"
+format = "on [$symbol$branch]($style) "
+
+[git_status]
+style = "bold spark"
+format = "([$all_status$ahead_behind]($style) )"
+
+[character]
+success_symbol = "[❯](bold sage)"
+error_symbol = "[❯](bold spark)"
+
+[palettes.noir_crimson]
+void = "#090708"
+surface0 = "#110C0E"
+surface1 = "#1A1215"
+oxblood = "#3D0A0E"
+burgundy = "#6B0F16"
+crimson = "#C81018"
+crimson_hi = "#D91E2A"
+spark = "#F24455"
+fg_primary = "#EAE0E0"
+fg_secondary = "#A69295"
+fg_muted = "#6E5B5E"
+sage = "#6EA87B"
+amber = "#D49B54"
+slate = "#6E8CA8"
+wine = "#A85470"
+verdigris = "#6B9E9E"

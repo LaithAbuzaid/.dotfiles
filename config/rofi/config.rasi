@@ -1,0 +1,14 @@
+configuration {
+    modi:                "drun,run,window";
+    show-icons:          true;
+    icon-theme:          "Papirus-Dark-Crimson";
+    font:                "JetBrainsMono Nerd Font 10";
+    display-drun:        "󰀻";
+    display-run:         "󰆍";
+    display-window:      "󰖲";
+    drun-display-format: "{name}";
+    disable-history:     false;
+    steal-focus:         true;
+}
+
+@theme "~/.config/rofi/noir-crimson.rasi"

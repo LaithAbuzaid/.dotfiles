@@ -1,0 +1,29 @@
+/* Noir Obsidian & Blood Crimson — Firefox Internal / New Tab Pages */
+
+@-moz-document url("about:home"), url("about:newtab"), url("about:blank"), url("about:privatebrowsing") {
+    body {
+        background-color: #090708 !important;
+        color: #EAE0E0 !important;
+        font-family: "JetBrainsMono Nerd Font", monospace !important;
+    }
+
+    .search-wrapper input {
+        background-color: #1A1215 !important;
+        color: #EAE0E0 !important;
+        border: 1px solid #6B0F16 !important;
+    }
+
+    .search-wrapper input:focus {
+        border-color: #C81018 !important;
+    }
+
+    .top-site-outer .tile {
+        background-color: #110C0E !important;
+        border: 1px solid #3D0A0E !important;
+    }
+
+    .top-site-outer:hover .tile {
+        background-color: #24181C !important;
+        border-color: #C81018 !important;
+    }
+}

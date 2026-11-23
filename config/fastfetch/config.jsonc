@@ -1,0 +1,99 @@
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/master/doc/json_schema.json",
+
+  "display": {
+    "key": {
+      "width": 10
+    },
+    "size": {
+      "binaryPrefix": "jedec"
+    },
+    "separator": "  "
+  },
+
+  "logo": {
+    "type": "kitty-direct",
+    "source": "__HOME__/.config/fastfetch/logos/marin.png",
+    "width": 20,
+    "height": 10,
+    "padding": {
+      "right": 3
+    }
+  },
+
+  "modules": [
+    "break",
+
+    {
+      "type": "os",
+      "key": "os",
+      "keyColor": "#C81018",
+      "format": "{name}"
+    },
+    {
+      "type": "kernel",
+      "key": "ker",
+      "keyColor": "#F24455"
+    },
+    {
+      "type": "packages",
+      "key": "pkgs",
+      "keyColor": "#C81018"
+    },
+    {
+      "type": "shell",
+      "key": "sh",
+      "keyColor": "#F24455",
+      "format": "{pretty-name}"
+    },
+    {
+      "type": "de",
+      "key": "de",
+      "keyColor": "#C81018"
+    },
+    {
+      "type": "wm",
+      "key": "wm",
+      "keyColor": "#F24455",
+      "format": "{pretty-name}"
+    },
+    {
+      "type": "uptime",
+      "key": "up",
+      "keyColor": "#C81018"
+    },
+    {
+      "type": "cpu",
+      "key": "cpu",
+      "keyColor": "#F24455",
+      "format": "{name}"
+    },
+    {
+      "type": "gpu",
+      "key": "gpu",
+      "keyColor": "#C81018"
+    },
+    {
+      "type": "memory",
+      "key": "ram",
+      "keyColor": "#F24455",
+      "format": "{used} / {total}"
+    },
+    {
+      "type": "disk",
+      "key": "disk",
+      "keyColor": "#C81018",
+      "folders": [
+        "/"
+      ],
+      "format": "{size-used} / {size-total}"
+    },
+
+    "break",
+
+    {
+      "type": "custom",
+      "format": "\u001b[38;2;61;10;14m󰮯 \u001b[38;2;107;15;22m󰊠 \u001b[38;2;200;16;24m󰊠 \u001b[38;2;217;30;42m󰊠 \u001b[38;2;242;68;85m󰊠 \u001b[38;2;234;224;224m󰊠 \u001b[38;2;166;146;149m󰊠"
+    }
+  ]
+}

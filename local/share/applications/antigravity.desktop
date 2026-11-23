@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Antigravity
+Comment=Antigravity IDE
+Exec=__HOME__/Desktop/Antigravity-x64/antigravity %U
+Icon=applications-development
+Terminal=false
+Categories=Development;IDE;
+StartupWMClass=Antigravity

@@ -1,0 +1,43 @@
+[CompactMode]
+Font=JetBrainsMono Nerd Font,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+IconSize=22
+PreviewSize=22
+
+[ContentDisplay]
+UsePermissionsFormat=CombinedFormat
+
+[DetailsMode]
+ExpandableFolders=true
+Font=JetBrainsMono Nerd Font,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+IconSize=22
+PreviewSize=22
+
+[General]
+AutoExpandFolders=false
+BrowseThroughArchives=true
+GlobalViewProps=true
+HomeUrl=file://__HOME__
+RememberOpenedTabs=false
+ShowFullPath=false
+ShowSpaceInfo=true
+ShowStatusBar=Small
+ShowToolTips=false
+ShowZoomSlider=false
+Version=202
+ViewPropsTimestamp=2026,11,23,14,0,0.000
+
+[IconsMode]
+Font=JetBrainsMono Nerd Font,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+IconSize=48
+MaximumTextLines=2
+PreviewSize=64
+
+[KFileDialog Settings]
+Places Icons Auto-resize=false
+Places Icons Static Size=22
+
+[MainWindow]
+MenuBar=Disabled
+
+[Search]
+Location=FromHere

@@ -1,0 +1,119 @@
+-- Noir Obsidian & Blood Crimson — Ergonomic Keybinds (Super Primary)
+
+local mod = "SUPER"
+local scripts = (os.getenv("HOME") or "~") .. "/.config/hypr/scripts"
+
+-- Core Apps & Overlays
+hl.bind(mod .. " + Return",    hl.dsp.exec_cmd("kitty"),                                { submap_universal = true })
+hl.bind(mod .. " + Space",     hl.dsp.exec_cmd("rofi -show drun"),                       { submap_universal = true })
+hl.bind(mod .. " + D",         hl.dsp.exec_cmd("rofi -show drun"),                       { submap_universal = true })
+hl.bind(mod .. " + B",         hl.dsp.exec_cmd("firefox"),                               { submap_universal = true })
+hl.bind(mod .. " + E",         hl.dsp.exec_cmd("XDG_MENU_PREFIX=plasma- dolphin"),       { submap_universal = true })
+hl.bind(mod .. " + code:61",   hl.dsp.exec_cmd(scripts .. "/keybinds-cheatsheet.sh"),    { submap_universal = true })
+hl.bind(mod .. " + code:67",   hl.dsp.exec_cmd(scripts .. "/keybinds-cheatsheet.sh"),    { submap_universal = true })
+hl.bind(mod .. " + W",         hl.dsp.exec_cmd(scripts .. "/wallpaper-picker.sh"),       { submap_universal = true })
+hl.bind(mod .. " + V",         hl.dsp.exec_cmd(scripts .. "/clipboard.sh"),              { submap_universal = true })
+hl.bind(mod .. " + X",         hl.dsp.exec_cmd(scripts .. "/power-menu.sh"),             { submap_universal = true })
+hl.bind(mod .. " + Escape",    hl.dsp.exec_cmd("hyprlock"),                              { submap_universal = true })
+hl.bind(mod .. " + ALT + L",   hl.dsp.exec_cmd("hyprlock"),                              { submap_universal = true })
+hl.bind(mod .. " + SHIFT + N", hl.dsp.exec_cmd(scripts .. "/dnd-toggle.sh"),             { submap_universal = true })
+hl.bind(mod .. " + SHIFT + C", hl.dsp.exec_cmd("hyprpicker -a"),                         { submap_universal = true })
+
+-- Window Management
+hl.bind(mod .. " + Q",         hl.dsp.window.close(),                                                  { submap_universal = true })
+hl.bind(mod .. " + F",         hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }),   { submap_universal = true })
+hl.bind(mod .. " + SHIFT + F", hl.dsp.window.fullscreen({ mode = "maximized",  action = "toggle" }),   { submap_universal = true })
+hl.bind(mod .. " + T",         hl.dsp.window.float({ action = "toggle" }),                             { submap_universal = true })
+hl.bind(mod .. " + S",         hl.dsp.layout("togglesplit"),                                           { submap_universal = true })
+
+-- Focus (Vim HJKL + Arrows)
+hl.bind(mod .. " + H",     hl.dsp.focus({ direction = "left" }),  { submap_universal = true })
+hl.bind(mod .. " + J",     hl.dsp.focus({ direction = "down" }),  { submap_universal = true })
+hl.bind(mod .. " + K",     hl.dsp.focus({ direction = "up" }),    { submap_universal = true })
+hl.bind(mod .. " + L",     hl.dsp.focus({ direction = "right" }), { submap_universal = true })
+hl.bind(mod .. " + Left",  hl.dsp.focus({ direction = "left" }),  { submap_universal = true })
+hl.bind(mod .. " + Down",  hl.dsp.focus({ direction = "down" }),  { submap_universal = true })
+hl.bind(mod .. " + Up",    hl.dsp.focus({ direction = "up" }),    { submap_universal = true })
+hl.bind(mod .. " + Right", hl.dsp.focus({ direction = "right" }), { submap_universal = true })
+
+-- Move Windows (Super + Shift + HJKL / Arrows)
+hl.bind(mod .. " + SHIFT + H",     hl.dsp.window.move({ direction = "left" }),  { submap_universal = true })
+hl.bind(mod .. " + SHIFT + J",     hl.dsp.window.move({ direction = "down" }),  { submap_universal = true })
+hl.bind(mod .. " + SHIFT + K",     hl.dsp.window.move({ direction = "up" }),    { submap_universal = true })
+hl.bind(mod .. " + SHIFT + L",     hl.dsp.window.move({ direction = "right" }), { submap_universal = true })
+hl.bind(mod .. " + SHIFT + Left",  hl.dsp.window.move({ direction = "left" }),  { submap_universal = true })
+hl.bind(mod .. " + SHIFT + Down",  hl.dsp.window.move({ direction = "down" }),  { submap_universal = true })
+hl.bind(mod .. " + SHIFT + Up",    hl.dsp.window.move({ direction = "up" }),    { submap_universal = true })
+hl.bind(mod .. " + SHIFT + Right", hl.dsp.window.move({ direction = "right" }), { submap_universal = true })
+
+-- Resize Windows (Super + Ctrl + HJKL / Arrows)
+hl.bind(mod .. " + CTRL + H",     hl.dsp.window.resize({ x = -40, y = 0,   relative = true }), { repeating = true, submap_universal = true })
+hl.bind(mod .. " + CTRL + J",     hl.dsp.window.resize({ x = 0,   y = 40,  relative = true }), { repeating = true, submap_universal = true })
+hl.bind(mod .. " + CTRL + K",     hl.dsp.window.resize({ x = 0,   y = -40, relative = true }), { repeating = true, submap_universal = true })
+hl.bind(mod .. " + CTRL + L",     hl.dsp.window.resize({ x = 40,  y = 0,   relative = true }), { repeating = true, submap_universal = true })
+hl.bind(mod .. " + CTRL + Left",  hl.dsp.window.resize({ x = -40, y = 0,   relative = true }), { repeating = true, submap_universal = true })
+hl.bind(mod .. " + CTRL + Down",  hl.dsp.window.resize({ x = 0,   y = 40,  relative = true }), { repeating = true, submap_universal = true })
+hl.bind(mod .. " + CTRL + Up",    hl.dsp.window.resize({ x = 0,   y = -40, relative = true }), { repeating = true, submap_universal = true })
+hl.bind(mod .. " + CTRL + Right", hl.dsp.window.resize({ x = 40,  y = 0,   relative = true }), { repeating = true, submap_universal = true })
+
+-- Workspaces (1-9)
+for i = 1, 9 do
+    hl.bind(mod .. " + " .. i,             hl.dsp.focus({ workspace = i }),       { submap_universal = true })
+    hl.bind(mod .. " + SHIFT + " .. i,     hl.dsp.window.move({ workspace = i }), { submap_universal = true })
+end
+
+hl.bind(mod .. " + Tab",         hl.dsp.focus({ workspace = "e+1" }), { submap_universal = true })
+hl.bind(mod .. " + SHIFT + Tab", hl.dsp.focus({ workspace = "e-1" }), { submap_universal = true })
+hl.bind(mod .. " + mouse_down",  hl.dsp.focus({ workspace = "e+1" }), { submap_universal = true })
+hl.bind(mod .. " + mouse_up",    hl.dsp.focus({ workspace = "e-1" }), { submap_universal = true })
+
+-- Scratchpad
+hl.bind(mod .. " + Grave",         hl.dsp.workspace.toggle_special("scratchpad"),       { submap_universal = true })
+hl.bind(mod .. " + SHIFT + Grave", hl.dsp.window.move({ workspace = "special:scratchpad" }), { submap_universal = true })
+
+-- Mouse Move / Resize
+hl.bind(mod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true, submap_universal = true })
+hl.bind(mod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true, submap_universal = true })
+
+-- Screenshots
+hl.bind("Print",               hl.dsp.exec_cmd(scripts .. "/screenshot.sh region"),   { submap_universal = true })
+hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd(scripts .. "/screenshot.sh region"),   { submap_universal = true })
+hl.bind("SHIFT + Print",       hl.dsp.exec_cmd(scripts .. "/screenshot.sh full"),     { submap_universal = true })
+hl.bind(mod .. " + CTRL + S",  hl.dsp.exec_cmd(scripts .. "/screenshot.sh annotate"), { submap_universal = true })
+
+-- Hardware Media, Volume, Brightness (SwayOSD + playerctl)
+hl.bind("XF86AudioRaiseVolume",  hl.dsp.exec_cmd("swayosd-client --output-volume raise"),        { locked = true, repeating = true, submap_universal = true })
+hl.bind("XF86AudioLowerVolume",  hl.dsp.exec_cmd("swayosd-client --output-volume lower"),        { locked = true, repeating = true, submap_universal = true })
+hl.bind("XF86AudioMute",         hl.dsp.exec_cmd("swayosd-client --output-volume mute-toggle"),  { locked = true, submap_universal = true })
+hl.bind("XF86AudioMicMute",      hl.dsp.exec_cmd("swayosd-client --input-volume mute-toggle"),   { locked = true, submap_universal = true })
+hl.bind("XF86MonBrightnessUp",   hl.dsp.exec_cmd("swayosd-client --brightness raise"),           { locked = true, repeating = true, submap_universal = true })
+hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("swayosd-client --brightness lower"),           { locked = true, repeating = true, submap_universal = true })
+hl.bind("XF86AudioPlay",         hl.dsp.exec_cmd("playerctl play-pause"),                        { locked = true, submap_universal = true })
+hl.bind("XF86AudioPause",        hl.dsp.exec_cmd("playerctl play-pause"),                        { locked = true, submap_universal = true })
+hl.bind("XF86AudioNext",         hl.dsp.exec_cmd("playerctl next"),                              { locked = true, submap_universal = true })
+hl.bind("XF86AudioPrev",         hl.dsp.exec_cmd("playerctl previous"),                          { locked = true, submap_universal = true })
+
+-- Type-to-Search Rofi on Empty Workspaces (auto-managed by empty-workspace-submap.py)
+hl.define_submap("empty", function()
+    hl.bind("Escape", hl.dsp.submap("reset"))
+    local letters = "abcdefghijklmnopqrstuvwxyz"
+    for i = 1, #letters do
+        local lo = letters:sub(i, i)
+        local hi = lo:upper()
+        hl.bind(lo, function()
+            hl.dispatch(hl.dsp.submap("reset"))
+            hl.exec_cmd("sh -c 'pgrep -x rofi >/dev/null || exec rofi -show drun -filter " .. lo .. "'")
+        end)
+        hl.bind("SHIFT + " .. lo, function()
+            hl.dispatch(hl.dsp.submap("reset"))
+            hl.exec_cmd("sh -c 'pgrep -x rofi >/dev/null || exec rofi -show drun -filter " .. hi .. "'")
+        end)
+    end
+    for d = 0, 9 do
+        local s = tostring(d)
+        hl.bind(s, function()
+            hl.dispatch(hl.dsp.submap("reset"))
+            hl.exec_cmd("sh -c 'pgrep -x rofi >/dev/null || exec rofi -show drun -filter " .. s .. "'")
+        end)
+    end
+end)

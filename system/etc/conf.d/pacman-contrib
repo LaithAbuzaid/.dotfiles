@@ -1,0 +1,3 @@
+# Pacman-Contrib arguments
+# Backup saved at /etc/backup-audit-20261123/pacman-contrib
+PACCACHE_ARGS="-k1"

@@ -1,0 +1,8 @@
+/* Noir Obsidian & Blood Crimson — Spicetify */
+:root {
+    --font-family: "JetBrainsMono Nerd Font", monospace;
+}
+
+.main-nowPlayingBar-container {
+    border-top: 1px solid #3D0A0E;
+}
