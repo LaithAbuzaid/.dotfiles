@@ -75,18 +75,18 @@ ForegroundPositive=110,168,123
 ForegroundVisited=168,84,112
 
 [Colors:Selection]
-BackgroundAlternate=158,20,32
+BackgroundAlternate=107,15,22
 BackgroundNormal=200,16,24
 DecorationFocus=242,68,85
 DecorationHover=217,30,42
-ForegroundActive=255,255,255
+ForegroundActive=234,224,224
 ForegroundInactive=234,224,224
-ForegroundLink=255,230,232
-ForegroundNegative=255,230,232
-ForegroundNeutral=255,240,210
-ForegroundNormal=255,255,255
-ForegroundPositive=220,255,228
-ForegroundVisited=240,200,214
+ForegroundLink=234,224,224
+ForegroundNegative=242,68,85
+ForegroundNeutral=212,155,84
+ForegroundNormal=234,224,224
+ForegroundPositive=110,168,123
+ForegroundVisited=168,84,112
 
 [Colors:Tooltip]
 BackgroundAlternate=17,12,14
@@ -133,7 +133,7 @@ ForegroundVisited=168,84,112
 [General]
 AccentColor=200,16,24
 BrowserApplication=brave-origin-nightly.desktop
-ColorScheme=NoirCrimson
+ColorScheme=HyprActiveTheme
 LastUsedCustomAccentColor=200,16,24
 TerminalApplication=kitty
 TerminalService=kitty.desktop

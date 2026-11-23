@@ -1,0 +1,14 @@
+/* Active Theme: Noir Obsidian & Crimson (noir-obsidian-crimson) — Firefox Color Tokens */
+
+:root {
+    --ht-bg-base: #090708;
+    --ht-bg-surface: #110C0E;
+    --ht-bg-elevated: #1A1215;
+    --ht-bg-overlay: #24181C;
+    --ht-border-inactive: #3D0A0E;
+    --ht-border-muted: #6B0F16;
+    --ht-accent-primary: #C81018;
+    --ht-accent-bright: #F24455;
+    --ht-text-primary: #EAE0E0;
+    --ht-text-secondary: #A69295;
+}

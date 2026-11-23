@@ -1,0 +1,33 @@
+# Mako — Noir Obsidian & Crimson (noir-obsidian-crimson)
+
+font=JetBrainsMono Nerd Font 10
+width=340
+height=120
+margin=10
+padding=12
+border-size=2
+border-radius=6
+icons=1
+max-icon-size=40
+markup=1
+actions=1
+history=1
+default-timeout=4500
+ignore-timeout=0
+
+background-color=#110C0E
+text-color=#EAE0E0
+border-color=#6B0F16
+progress-color=over #C81018
+
+[urgency=low]
+border-color=#3D0A0E
+default-timeout=3000
+
+[urgency=high]
+border-color=#F24455
+text-color=#EAE0E0
+default-timeout=0
+
+[mode=dnd]
+invisible=1

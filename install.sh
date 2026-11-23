@@ -330,6 +330,7 @@ install_firefox_theme() {
             found=1
             log_info "Configuring Firefox theme in $profile_dir"
             deploy_file "$REPO_DIR/config/firefox/user.js" "$profile_dir/user.js"
+            deploy_file "$REPO_DIR/config/firefox/chrome/hypr-colors.css" "$profile_dir/chrome/hypr-colors.css"
             deploy_file "$REPO_DIR/config/firefox/chrome/userChrome.css" "$profile_dir/chrome/userChrome.css"
             deploy_file "$REPO_DIR/config/firefox/chrome/userContent.css" "$profile_dir/chrome/userContent.css"
         done
@@ -367,13 +368,13 @@ PY
     fi
 
     if [ "${#vaults[@]}" -eq 0 ]; then
-        log_warn "No Obsidian vault found. Copy config/obsidian/noir-crimson.css to <Vault>/.obsidian/snippets/ after creating a vault."
+        log_warn "No Obsidian vault found. Copy config/obsidian/hypr-theme.css to <Vault>/.obsidian/snippets/ after creating a vault."
         return 0
     fi
 
     local v
     for v in "${vaults[@]}"; do
-        deploy_file "$REPO_DIR/config/obsidian/noir-crimson.css" "$v/.obsidian/snippets/noir-crimson.css"
+        deploy_file "$REPO_DIR/config/obsidian/hypr-theme.css" "$v/.obsidian/snippets/hypr-theme.css"
     done
 }
 
@@ -424,7 +425,22 @@ apply_spicetify_theme() {
     fi
 
     if [ "$DRY_RUN" -eq 1 ]; then
-        log_dry "Would apply Spicetify theme NoirCrimson via $spicetify_bin"
+        log_dry "Would apply Spicetify theme (preserving marketplace if active) via $spicetify_bin"
+        return 0
+    fi
+
+    local xpui_cfg="$HOME/.config/spicetify/config-xpui.ini"
+    local active_spicetify_theme=""
+    if [ -f "$xpui_cfg" ]; then
+        active_spicetify_theme="$(awk -F= '/^[[:space:]]*current_theme[[:space:]]*=/{gsub(/[[:space:]]/, "", $2); print $2; exit}' "$xpui_cfg" || true)"
+    fi
+
+    if [ "$active_spicetify_theme" = "marketplace" ] || [ -d "$HOME/.config/spicetify/Themes/marketplace" ]; then
+        if command -v playerctl >/dev/null 2>&1 && [ "$(playerctl -p spotify status 2>/dev/null || true)" = "Playing" ]; then
+            log_info "Spotify is playing; staged marketplace CSS without interrupting playback."
+        else
+            "$spicetify_bin" apply >/dev/null 2>&1 || log_warn "Spicetify apply skipped/failed for marketplace theme."
+        fi
         return 0
     fi
 
@@ -459,11 +475,12 @@ apply_gsettings_and_flatpak() {
 
     if command -v flatpak >/dev/null 2>&1; then
         if [ "$DRY_RUN" -eq 1 ]; then
-            log_dry "Would apply flatpak override --user for GTK3/GTK4 theme files & GTK_THEME=adw-gtk3-dark"
+            log_dry "Would apply flatpak override --user for GTK3/GTK4/Hypr theme files & GTK_THEME=adw-gtk3-dark"
         else
             flatpak override --user \
                 --filesystem=xdg-config/gtk-3.0:ro \
                 --filesystem=xdg-config/gtk-4.0:ro \
+                --filesystem=xdg-config/hypr/themes/current:ro \
                 --env=GTK_THEME=adw-gtk3-dark
             log_ok "Applied Flatpak user GTK theme overrides"
         fi
@@ -513,6 +530,7 @@ install_user_configs() {
 
     # Local share & desktop entries
     deploy_file "$REPO_DIR/local/share/color-schemes/NoirCrimson.colors" "$HOME/.local/share/color-schemes/NoirCrimson.colors"
+    deploy_file "$REPO_DIR/local/share/color-schemes/HyprActiveTheme.colors" "$HOME/.local/share/color-schemes/HyprActiveTheme.colors"
     deploy_file "$REPO_DIR/local/share/kxmlgui5/dolphin/dolphinui.rc" "$HOME/.local/share/kxmlgui5/dolphin/dolphinui.rc"
     deploy_file "$REPO_DIR/local/share/user-places.xbel" "$HOME/.local/share/user-places.xbel"
     deploy_file "$REPO_DIR/local/share/applications/hyprland-cheatsheet.desktop" "$HOME/.local/share/applications/hyprland-cheatsheet.desktop"
@@ -528,17 +546,25 @@ install_user_configs() {
         "$HOME/.config/hypr/scripts/wallpaper-picker.sh" --thumbs-only >/dev/null 2>&1 || true
     fi
 
-    # Regenerate Papirus-Dark-Crimson icons
+    # Pre-cache Papirus folder icon variants & macOS cursor
     if [ "$DRY_RUN" -eq 1 ]; then
-        log_dry "Would run scripts/generate-papirus-crimson.sh"
+        log_dry "Would run scripts/generate-papirus-themes.sh"
         log_dry "Would run scripts/install-macos-cursor.sh"
     else
         if [ -d "/usr/share/icons/Papirus" ]; then
-            "$REPO_DIR/scripts/generate-papirus-crimson.sh"
+            "$REPO_DIR/scripts/generate-papirus-themes.sh"
         else
-            log_warn "/usr/share/icons/Papirus not found (install papirus-icon-theme); skipped Papirus-Dark-Crimson generation."
+            log_warn "/usr/share/icons/Papirus not found (install papirus-icon-theme); skipped Papirus variant generation."
         fi
         "$REPO_DIR/scripts/install-macos-cursor.sh"
+    fi
+
+    # Initialize Multi-Theme Switcher state & rendered current/ tokens
+    if [ "$DRY_RUN" -eq 1 ]; then
+        log_dry "Would initialize theme engine with noir-obsidian-crimson (--init)"
+    elif [ -x "$HOME/.config/hypr/scripts/theme-switcher.sh" ]; then
+        "$HOME/.config/hypr/scripts/theme-switcher.sh" --init noir-obsidian-crimson >/dev/null 2>&1 || true
+        log_ok "Initialized Multi-Theme Switcher (noir-obsidian-crimson)"
     fi
 
     apply_gsettings_and_flatpak
@@ -603,7 +629,7 @@ install_system_configs() {
         "$REPO_DIR/system/usr/share/sddm/themes/sddm-astronaut-theme/Themes/noir_crimson.conf" \
         "$sddm_theme_dir/Themes/noir_crimson.conf" "0644"
     deploy_system_file \
-        "$REPO_DIR/wallpapers/Bloody sky and a girl.jpeg" \
+        "$REPO_DIR/wallpapers/noir-obsidian-crimson/Bloody sky and a girl.jpeg" \
         "$sddm_theme_dir/Backgrounds/noir_crimson.jpg" "0644"
 
     if [ "$DRY_RUN" -eq 1 ]; then

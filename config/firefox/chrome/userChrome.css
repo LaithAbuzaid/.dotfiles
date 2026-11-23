@@ -1,57 +1,59 @@
-/* Noir Obsidian & Blood Crimson — Firefox UI Chrome */
+/* Dynamic Curated Theme — Firefox UI Chrome */
+
+@import "hypr-colors.css";
 
 :root {
-    --lwt-accent-color: #090708 !important;
-    --lwt-text-color: #EAE0E0 !important;
-    --toolbar-bgcolor: #110C0E !important;
-    --toolbar-color: #EAE0E0 !important;
-    --toolbar-field-background-color: #1A1215 !important;
-    --toolbar-field-color: #EAE0E0 !important;
-    --toolbar-field-border-color: #3D0A0E !important;
-    --toolbar-field-focus-background-color: #1A1215 !important;
-    --toolbar-field-focus-border-color: #C81018 !important;
-    --lwt-toolbarbutton-hover-background: #24181C !important;
-    --lwt-toolbarbutton-active-background: #3D0A0E !important;
-    --tab-selected-bgcolor: #1A1215 !important;
-    --tab-selected-textcolor: #EAE0E0 !important;
-    --lwt-sidebar-background-color: #110C0E !important;
-    --lwt-sidebar-text-color: #EAE0E0 !important;
-    --arrowpanel-background: #110C0E !important;
-    --arrowpanel-color: #EAE0E0 !important;
-    --arrowpanel-border-color: #6B0F16 !important;
+    --lwt-accent-color: var(--ht-bg-base) !important;
+    --lwt-text-color: var(--ht-text-primary) !important;
+    --toolbar-bgcolor: var(--ht-bg-surface) !important;
+    --toolbar-color: var(--ht-text-primary) !important;
+    --toolbar-field-background-color: var(--ht-bg-elevated) !important;
+    --toolbar-field-color: var(--ht-text-primary) !important;
+    --toolbar-field-border-color: var(--ht-border-inactive) !important;
+    --toolbar-field-focus-background-color: var(--ht-bg-elevated) !important;
+    --toolbar-field-focus-border-color: var(--ht-accent-primary) !important;
+    --lwt-toolbarbutton-hover-background: var(--ht-bg-overlay) !important;
+    --lwt-toolbarbutton-active-background: var(--ht-border-inactive) !important;
+    --tab-selected-bgcolor: var(--ht-bg-elevated) !important;
+    --tab-selected-textcolor: var(--ht-text-primary) !important;
+    --lwt-sidebar-background-color: var(--ht-bg-surface) !important;
+    --lwt-sidebar-text-color: var(--ht-text-primary) !important;
+    --arrowpanel-background: var(--ht-bg-surface) !important;
+    --arrowpanel-color: var(--ht-text-primary) !important;
+    --arrowpanel-border-color: var(--ht-border-muted) !important;
     font-family: "JetBrainsMono Nerd Font", monospace !important;
 }
 
 #navigator-toolbox {
-    background-color: #090708 !important;
-    border-bottom: 1px solid #3D0A0E !important;
+    background-color: var(--ht-bg-base) !important;
+    border-bottom: 1px solid var(--ht-border-inactive) !important;
 }
 
 .tabbrowser-tab[selected="true"] .tab-background {
-    background-color: #1A1215 !important;
-    outline: 1px solid #C81018 !important;
+    background-color: var(--ht-bg-elevated) !important;
+    outline: 1px solid var(--ht-accent-primary) !important;
 }
 
 .tabbrowser-tab:hover:not([selected="true"]) .tab-background {
-    background-color: #24181C !important;
+    background-color: var(--ht-bg-overlay) !important;
 }
 
 #urlbar-background {
-    background-color: #1A1215 !important;
-    border: 1px solid #3D0A0E !important;
+    background-color: var(--ht-bg-elevated) !important;
+    border: 1px solid var(--ht-border-inactive) !important;
 }
 
 #urlbar[focused="true"] > #urlbar-background {
-    border-color: #C81018 !important;
+    border-color: var(--ht-accent-primary) !important;
     box-shadow: none !important;
 }
 
 #urlbar-results,
 .urlbarView-body-inner {
-    background-color: #110C0E !important;
-    color: #EAE0E0 !important;
+    background-color: var(--ht-bg-surface) !important;
+    color: var(--ht-text-primary) !important;
 }
 
 .urlbarView-row[selected] {
-    background-color: #24181C !important;
+    background-color: var(--ht-bg-overlay) !important;
 }

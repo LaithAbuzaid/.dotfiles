@@ -1,0 +1,35 @@
+/* Active Theme: Noir Obsidian & Crimson (noir-obsidian-crimson) — Obsidian Vault Snippet */
+
+.theme-dark {
+    --background-primary: #090708;
+    --background-primary-alt: #110C0E;
+    --background-secondary: #110C0E;
+    --background-secondary-alt: #1A1215;
+    --background-modifier-border: #3D0A0E;
+    --background-modifier-border-hover: #6B0F16;
+    --background-modifier-border-focus: #C81018;
+    --background-modifier-hover: #24181C;
+    --background-modifier-active-hover: #2F2025;
+
+    --text-normal: #EAE0E0;
+    --text-muted: #A69295;
+    --text-faint: #6E5B5E;
+    --text-accent: #F24455;
+    --text-accent-hover: #D91E2A;
+    --text-on-accent: #EAE0E0;
+
+    --interactive-normal: #1A1215;
+    --interactive-hover: #24181C;
+    --interactive-accent: #C81018;
+    --interactive-accent-hover: #D91E2A;
+
+    --titlebar-background: #110C0E;
+    --titlebar-background-focused: #090708;
+    --tab-background-active: #1A1215;
+    --nav-item-background-active: #24181C;
+    --nav-item-color-active: #F24455;
+
+    --font-interface-theme: "JetBrainsMono Nerd Font";
+    --font-text-theme: "JetBrainsMono Nerd Font";
+    --font-monospace-theme: "JetBrainsMono Nerd Font";
+}

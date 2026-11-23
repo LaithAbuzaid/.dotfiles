@@ -1,9 +1,11 @@
-/* SwayOSD — Noir Obsidian & Blood Crimson */
+/* SwayOSD — Dynamic Curated Theme */
+
+@import "../hypr/themes/current/swayosd-colors.css";
 
 window#osd {
     border-radius: 8px;
-    border: 2px solid #C81018;
-    background: #110C0E;
+    border: 2px solid @accent_primary;
+    background: @bg_surface;
 }
 
 window#osd #container {
@@ -12,7 +14,7 @@ window#osd #container {
 
 window#osd image,
 window#osd label {
-    color: #EAE0E0;
+    color: @text_primary;
     font-family: "JetBrainsMono Nerd Font", monospace;
     font-size: 12px;
     font-weight: 600;
@@ -31,7 +33,7 @@ window#osd segment {
     min-height: inherit;
     border-radius: inherit;
     border: none;
-    background: #24181C;
+    background: @bg_overlay;
 }
 
 window#osd progress,
@@ -39,5 +41,5 @@ window#osd segment.active {
     min-height: inherit;
     border-radius: inherit;
     border: none;
-    background: #C81018;
+    background: @accent_primary;
 }

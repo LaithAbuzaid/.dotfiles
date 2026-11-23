@@ -1,29 +1,31 @@
-/* Noir Obsidian & Blood Crimson — Firefox Internal / New Tab Pages */
+/* Dynamic Curated Theme — Firefox Internal / New Tab Pages */
+
+@import "hypr-colors.css";
 
 @-moz-document url("about:home"), url("about:newtab"), url("about:blank"), url("about:privatebrowsing") {
     body {
-        background-color: #090708 !important;
-        color: #EAE0E0 !important;
+        background-color: var(--ht-bg-base) !important;
+        color: var(--ht-text-primary) !important;
         font-family: "JetBrainsMono Nerd Font", monospace !important;
     }
 
     .search-wrapper input {
-        background-color: #1A1215 !important;
-        color: #EAE0E0 !important;
-        border: 1px solid #6B0F16 !important;
+        background-color: var(--ht-bg-elevated) !important;
+        color: var(--ht-text-primary) !important;
+        border: 1px solid var(--ht-border-muted) !important;
     }
 
     .search-wrapper input:focus {
-        border-color: #C81018 !important;
+        border-color: var(--ht-accent-primary) !important;
     }
 
     .top-site-outer .tile {
-        background-color: #110C0E !important;
-        border: 1px solid #3D0A0E !important;
+        background-color: var(--ht-bg-surface) !important;
+        border: 1px solid var(--ht-border-inactive) !important;
     }
 
     .top-site-outer:hover .tile {
-        background-color: #24181C !important;
-        border-color: #C81018 !important;
+        background-color: var(--ht-bg-overlay) !important;
+        border-color: var(--ht-accent-primary) !important;
     }
 }

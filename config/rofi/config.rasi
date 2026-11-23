@@ -1,7 +1,6 @@
 configuration {
     modi:                "drun,run,window";
     show-icons:          true;
-    icon-theme:          "Papirus-Dark-Crimson";
     font:                "JetBrainsMono Nerd Font 10";
     display-drun:        "󰀻";
     display-run:         "󰆍";

@@ -1,19 +1,8 @@
-/* Noir Obsidian & Blood Crimson — Base Rofi Theme */
+/* Dynamic Curated Theme — Base Rofi Theme */
+
+@import "~/.config/hypr/themes/current/rofi-colors.rasi"
 
 * {
-    bg0:          #090708;
-    bg1:          #110C0E;
-    bg2:          #1A1215;
-    bg3:          #24181C;
-    oxblood:      #3D0A0E;
-    burgundy:     #6B0F16;
-    crimson:      #C81018;
-    crimson-hi:   #D91E2A;
-    spark:        #F24455;
-    fg:           #EAE0E0;
-    fg-dim:       #A69295;
-    fg-muted:     #6E5B5E;
-
     background-color: transparent;
     text-color:       @fg;
     font:             "JetBrainsMono Nerd Font 10";

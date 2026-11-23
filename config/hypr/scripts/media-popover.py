@@ -33,6 +33,9 @@ from PIL import Image, ImageDraw, ImageOps
 RUNTIME_DIR = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
 PID_FILE = os.path.join(RUNTIME_DIR, "media-popover.pid")
 CACHE_DIR = os.path.expanduser("~/.cache/media-popover/art")
+THEME_COLORS_CSS = os.path.expanduser(
+    "~/.config/hypr/themes/current/popover-colors.css"
+)
 ART_SIZE = 80
 ART_RADIUS = 10
 
@@ -43,65 +46,65 @@ window {
 }
 
 #popover-card {
-    background-color: #110C0E;
-    border: 2px solid #C81018;
+    background-color: @bg_surface;
+    border: 2px solid @accent_primary;
     border-radius: 10px;
     padding: 14px;
-    color: #EAE0E0;
+    color: @text_primary;
 }
 
 #art-frame {
-    background-color: #090708;
-    border: 1px solid #3D0A0E;
+    background-color: @bg_base;
+    border: 1px solid @border_inactive;
     border-radius: 10px;
 }
 
 #art-fallback-icon {
-    color: #C81018;
+    color: @accent_primary;
     font-size: 28px;
 }
 
 #status-label {
-    color: #D91E2A;
+    color: @accent_hover;
     font-size: 9px;
     font-weight: 700;
     letter-spacing: 0.6px;
 }
 
 #status-label.paused {
-    color: #A69295;
+    color: @text_secondary;
 }
 
 #status-label.stopped {
-    color: #6E5B5E;
+    color: @text_muted;
 }
 
 #track-title {
-    color: #EAE0E0;
+    color: @text_primary;
     font-size: 13px;
     font-weight: 700;
 }
 
 #track-artist {
-    color: #A69295;
+    color: @text_secondary;
     font-size: 11px;
 }
 
 #track-album {
-    color: #6E5B5E;
+    color: @text_muted;
     font-size: 10px;
 }
 
 #divider {
-    background-color: #24181C;
+    background-color: @bg_overlay;
     min-height: 1px;
 }
 
 button.media-btn {
-    background-color: #1A1215;
+    background-color: @bg_elevated;
     background-image: none;
-    color: #EAE0E0;
-    border: 1px solid #3D0A0E;
+    color: @text_primary;
+    border: 1px solid @border_inactive;
     border-radius: 7px;
     padding: 4px 10px;
     min-height: 28px;
@@ -112,22 +115,22 @@ button.media-btn {
 }
 
 button.media-btn:hover {
-    background-color: #24181C;
-    border-color: #C81018;
-    color: #FFFFFF;
+    background-color: @bg_overlay;
+    border-color: @accent_primary;
+    color: @text_primary;
 }
 
 button.media-btn:disabled {
-    color: #6E5B5E;
-    border-color: #24181C;
-    background-color: #110C0E;
+    color: @text_muted;
+    border-color: @bg_overlay;
+    background-color: @bg_surface;
 }
 
 button.play-btn {
-    background-color: #C81018;
+    background-color: @accent_primary;
     background-image: none;
-    color: #EAE0E0;
-    border: 1px solid #F24455;
+    color: @on_accent;
+    border: 1px solid @accent_bright;
     border-radius: 8px;
     padding: 4px 16px;
     min-height: 30px;
@@ -139,66 +142,66 @@ button.play-btn {
 }
 
 button.play-btn:hover {
-    background-color: #F24455;
-    border-color: #F24455;
-    color: #FFFFFF;
+    background-color: @accent_bright;
+    border-color: @accent_bright;
+    color: @on_accent;
 }
 
 button.play-btn:disabled {
-    background-color: #24181C;
-    border-color: #3D0A0E;
-    color: #6E5B5E;
+    background-color: @bg_overlay;
+    border-color: @border_inactive;
+    color: @text_muted;
 }
 
 button.loop-btn {
-    color: #6E5B5E;
+    color: @text_muted;
     font-size: 13px;
 }
 
 button.loop-btn.loop-active {
-    background-color: #3D0A0E;
-    border-color: #C81018;
-    color: #F24455;
+    background-color: @border_inactive;
+    border-color: @accent_primary;
+    color: @accent_bright;
 }
 
 button.loop-btn.loop-track {
-    background-color: #C81018;
-    border-color: #F24455;
-    color: #EAE0E0;
+    background-color: @accent_primary;
+    border-color: @accent_bright;
+    color: @on_accent;
 }
 
 #vol-icon {
-    color: #D91E2A;
+    color: @accent_hover;
     font-size: 13px;
     min-width: 18px;
 }
 
 #vol-icon.muted {
-    color: #6E5B5E;
+    color: @text_muted;
 }
 
 #vol-pct {
-    color: #A69295;
+    color: @text_secondary;
     font-size: 10px;
     min-width: 34px;
 }
 
 scale#vol-scale trough {
-    background-color: #090708;
-    border: 1px solid #3D0A0E;
+    background-color: @bg_base;
+    border: 1px solid @border_inactive;
     border-radius: 4px;
     min-height: 6px;
 }
 
 scale#vol-scale highlight {
-    background-color: #C81018;
+    background-color: @accent_primary;
     border-radius: 4px;
     min-height: 6px;
 }
 
 scale#vol-scale slider {
-    background-color: #EAE0E0;
-    border: 2px solid #C81018;
+    background-color: @text_primary;
+    border: 2px solid @accent_primary;
     border-radius: 99px;
     min-width: 14px;
     min-height: 14px;
@@ -207,10 +210,18 @@ scale#vol-scale slider {
 }
 
 scale#vol-scale slider:hover {
-    background-color: #F24455;
-    border-color: #EAE0E0;
+    background-color: @accent_bright;
+    border-color: @text_primary;
 }
 """
+
+
+def load_themed_css():
+    try:
+        with open(THEME_COLORS_CSS, encoding="utf-8") as fh:
+            return fh.read() + "\n" + CSS
+    except OSError:
+        return CSS
 
 
 def run_cmd(args, timeout=1.5):
@@ -352,7 +363,7 @@ class MediaPopover(Gtk.Window):
 
     def _apply_css(self):
         provider = Gtk.CssProvider()
-        provider.load_from_data(CSS.encode("utf-8"))
+        provider.load_from_data(load_themed_css().encode("utf-8"))
         Gtk.StyleContext.add_provider_for_screen(
             Gdk.Screen.get_default(),
             provider,

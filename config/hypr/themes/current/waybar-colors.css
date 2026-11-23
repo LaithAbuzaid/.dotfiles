@@ -1,0 +1,28 @@
+/* Active Theme: Noir Obsidian & Crimson (noir-obsidian-crimson) */
+
+@define-color bg_base #090708;
+@define-color bg_surface #110C0E;
+@define-color bg_elevated #1A1215;
+@define-color bg_overlay #24181C;
+@define-color bg_selection #2F2025;
+
+@define-color border_active_start #C81018;
+@define-color border_active_end #6B0F16;
+@define-color border_inactive #3D0A0E;
+@define-color border_subtle #2F2025;
+
+@define-color accent_primary #C81018;
+@define-color accent_secondary #3D0A0E;
+@define-color accent_bright #F24455;
+@define-color accent_muted #6B0F16;
+@define-color accent_hover #D91E2A;
+@define-color on_accent #EAE0E0;
+
+@define-color text_primary #EAE0E0;
+@define-color text_secondary #A69295;
+@define-color text_muted #6E5B5E;
+
+@define-color status_ok #6EA87B;
+@define-color status_warn #D49B54;
+@define-color status_err #F24455;
+@define-color status_info #6E8CA8;

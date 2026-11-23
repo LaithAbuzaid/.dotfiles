@@ -1,27 +1,49 @@
-# Noir Obsidian & Blood Crimson — Hyprland Dotfiles
+# Noir Obsidian & Curated Multi-Theme Hyprland Dotfiles
 
-Complete, self-contained, reproducible dotfiles and system configuration for **Manjaro Linux** + **Hyprland (`0.56.2+` Lua config)**, tuned for lightweight battery efficiency and a unified **Noir Obsidian & Blood Crimson** aesthetic across every layer of the desktop.
+Complete, self-contained, reproducible dotfiles and system configuration for **Manjaro / Arch Linux** + **Hyprland (`0.56.2+` Lua config)**, featuring an atomic, zero-daemon **Curated Multi-Theme Switcher** (defaulting to **Noir Obsidian & Blood Crimson**) tuned for an Intel `i3-1005G1` / 8 GB RAM / `1366×768` laptop.
 
 ---
 
-## Color Palette
+## Curated Multi-Theme Switcher (`Super + Shift + T`)
 
-| Token | Hex | Role |
-| :--- | :--- | :--- |
-| `void` | `#090708` | Deepest obsidian canvas & terminal background |
-| `surface0` | `#110C0E` | Primary window, bar, sidebar, and OSD surface |
-| `surface1` | `#1A1215` | Elevated cards, inputs, Waybar pills |
-| `surface2` | `#24181C` | Hover & secondary selection background |
-| `surface3` | `#2F2025` | Subtle structural borders |
-| `oxblood` | `#3D0A0E` | Inactive borders & subtle dividers |
-| `burgundy` | `#6B0F16` | Focused container borders & gradients |
-| `velvet` | `#9E1420` | Destructive surface accent |
-| `crimson` | `#C81018` | Primary blood-crimson accent & active workspace |
-| `crimson_hi` | `#D91E2A` | Button hover & primary accent highlight |
-| `spark` | `#F24455` | Cursors, alerts, URIs & active indicators |
-| `fg_primary` | `#EAE0E0` | Primary warm alabaster text |
-| `fg_secondary` | `#A69295` | Secondary muted rose-grey text |
-| `fg_muted` | `#6E5B5E` | Inactive / comment text |
+All desktop chrome—Hyprland borders, Waybar, GTK3 Layer-Shell popovers (audio + media), Rofi, Kitty, Mako, SwayOSD, Hyprlock, GTK2/3/4, Qt5/Qt6/KDE/Dolphin, pre-cached Papirus folder icons, Starship, Fastfetch, `btop`, `rmpc`, VSCodium, Firefox, and Obsidian—is driven from a single declarative JSON source of truth under `~/.config/hypr/themes/palettes/` and atomically rendered into `~/.config/hypr/themes/current/`.
+
+| Theme ID | Display Name | Base / Surface / Elevated | Primary / Secondary / Bright | `on_accent` | Papirus Folders |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `noir-obsidian-crimson` *(default)* | Noir Obsidian & Crimson | `#090708` / `#110C0E` / `#1A1215` | `#C81018` / `#3D0A0E` / `#F24455` | `#EAE0E0` | `Papirus-Dark-Crimson` (`carmine`) |
+| `catppuccin-mocha` | Catppuccin Mocha | `#11111B` / `#181825` / `#1E1E2E` | `#CBA6F7` / `#89B4FA` / `#F5C2E7` | `#11111B` | `Papirus-Dark-Violet` (`violet`) |
+| `abyssal-void` | Abyssal Void & Violet | `#08070D` / `#100E1A` / `#19152B` | `#9333EA` / `#3B0764` / `#C084FC` | `#FAF5FF` | `Papirus-Dark-Violet` (`violet`) |
+| `ashen-monochrome` | Ashen Monochrome | `#09090B` / `#141417` / `#1E1E22` | `#E4E4E7` / `#52525B` / `#FAFAFA` | `#09090B` | `Papirus-Dark-Grey` (`grey`) |
+| `nature-green` | Nature Green | `#060A08` / `#0C1410` / `#13221B` | `#10B981` / `#064E3B` / `#34D399` | `#04150E` | `Papirus-Dark-Teal` (`teal`) |
+| `cyberpunk` | Cyberpunk Neon | `#070913` / `#0D1124` / `#161C3A` | `#00F0FF` / `#FF2A85` / `#67F8FF` | `#070913` | `Papirus-Dark-Cyan` (`cyan`) |
+
+### Theme & Wallpaper CLI Usage
+
+- **Interactive Rofi Theme Picker:** `Super + Shift + T` (`theme-picker-rofi.sh`)
+- **Theme-Scoped Wallpaper Picker:** `Super + W` (`wallpaper-picker.sh`) — opens scoped to `~/Desktop/Wallpaper/<active-theme>/` with cached thumbnails in `~/.cache/hypr-wall-thumbs/` and a pinned **`[ All Wallpapers ]`** entry to browse all 6 folders.
+
+```bash
+# Switch theme + apply its saved (or default) wallpaper
+~/.config/hypr/scripts/theme-switcher.sh cyberpunk
+
+# Cycle themes / inspect state
+~/.config/hypr/scripts/theme-switcher.sh --next
+~/.config/hypr/scripts/theme-switcher.sh --prev
+~/.config/hypr/scripts/theme-switcher.sh --current
+~/.config/hypr/scripts/theme-switcher.sh --list
+
+# Switch UI palette while keeping current wallpaper
+~/.config/hypr/scripts/theme-switcher.sh catppuccin-mocha --no-wallpaper
+
+# Validate all palettes, wallpapers, and template renders without modifying files
+~/.config/hypr/scripts/theme-switcher.sh --dry-run cyberpunk
+
+# Opt-in Spicetify marketplace CSS sync (skips reload if Spotify is playing unless --force-spotify)
+~/.config/hypr/scripts/theme-switcher.sh abyssal-void --with-spotify
+
+# Opt-in SDDM greeter accent & wallpaper sync (uses sudo)
+~/.config/hypr/scripts/theme-switcher.sh nature-green --sync-sddm
+```
 
 ---
 
@@ -32,9 +54,9 @@ Complete, self-contained, reproducible dotfiles and system configuration for **M
 ├── install.sh              # Idempotent installer (--all, --user-only, --system-only, --skip-packages, --dry-run)
 ├── README.md               # Restore instructions, keybinds, hardware & boot hook notes
 ├── config/                 # User ~/.config targets (+ .gtkrc-2.0)
-│   ├── hypr/               # hyprland.lua, lua/*.lua modules, hyprpaper/lock/idle, Waybar/Rofi scripts
+│   ├── hypr/               # hyprland.lua, lua/*.lua, themes/{palettes,templates,current}, scripts (theme-engine.py, popovers)
 │   ├── waybar/             # Top bar (28px, 1366x768) + custom audio/media GTK Layer Shell popovers
-│   ├── rofi/               # App launcher, power menu, 3x3 wallpaper grid, keybinds cheatsheet
+│   ├── rofi/               # App launcher, theme picker, power menu, 3x3 wallpaper grid, cheatsheet
 │   ├── mako/               # Notification daemon (+ DND mode)
 │   ├── swayosd/            # Volume / mic / brightness OSD
 │   ├── xdg-desktop-portal/ # Hyprland + GTK file chooser portal routing
@@ -42,23 +64,23 @@ Complete, self-contained, reproducible dotfiles and system configuration for **M
 │   ├── qt5ct/ qt6ct/ kdeglobals dolphinrc
 │   ├── kitty/ zsh/ starship.toml fastfetch/ btop/ rmpc/ mpd/
 │   ├── VSCodium/ codium-flags.conf
-│   ├── firefox/            # Theme-only user.js + chrome/{userChrome,userContent}.css (zero profile data)
-│   ├── obsidian/           # noir-crimson.css snippet only (zero vault notes)
-│   └── spicetify/          # NoirCrimson Spotify theme
-├── local/                  # ~/.local/share & ~/.icons templates (NoirCrimson.colors, dolphinui.rc, .desktop, index.theme)
-├── wallpapers/             # Desktop & lockscreen/SDDM wallpaper collection
+│   ├── firefox/            # Theme-only user.js + chrome/{hypr-colors,userChrome,userContent}.css (zero profile data)
+│   ├── obsidian/           # hypr-theme.css snippet only (zero vault notes)
+│   └── spicetify/          # NoirCrimson + marketplace dynamic snippet
+├── local/                  # ~/.local/share & ~/.icons templates (NoirCrimson.colors, HyprActiveTheme.colors, dolphinui.rc, .desktop)
+├── wallpapers/             # 6 curated wallpaper folders mapped 1:1 to themes
 ├── system/                 # /etc & /usr/share SDDM, TLP, ZRAM, journald, coredump, paccache configs + TARGETS.md
 ├── packages/               # pkglist-repo.txt, pkglist-aur.txt, pkglist-rice-runtime.txt, vscodium-extensions.txt
-└── scripts/                # Papirus-Dark-Crimson generator, macOS cursor installer, secret/path auditor
+└── scripts/                # Pre-cached Papirus generator (generate-papirus-themes.sh), macOS cursor installer, secret/path auditor
 ```
 
 ---
 
-## Fresh Manjaro Restore Guide
+## Fresh Manjaro / Arch Linux Restore Guide
 
 ### 1. Clone & Run the Installer
 
-On a fresh Manjaro installation (with internet access and an active user account):
+On a fresh Manjaro or vanilla **Arch Linux** installation (with `git`, `base-devel`, and `NetworkManager` active; on vanilla Arch, enable `multilib` if needed and ensure `pipewire`/`wireplumber` audio services are enabled):
 
 ```bash
 sudo pacman -S --needed git
@@ -89,13 +111,13 @@ Existing files that differ from the repository are automatically backed up to `~
    chsh -s /usr/bin/zsh
    ```
 2. **Firefox Theme:** If Firefox had not been launched before running `./install.sh`, launch Firefox once to generate `*.default-release`, close it, and run `./install.sh --user-only`.
-3. **Obsidian Snippet:** Open your vault, go to **Settings → Appearance → CSS snippets**, click reload, and enable `noir-crimson`.
-4. **Spotify + Spicetify:** Launch Spotify and log in once, then run:
+3. **Obsidian Snippet:** Open your vault, go to **Settings → Appearance → CSS snippets**, click reload, and enable `hypr-theme` (synced dynamically on theme switch).
+4. **Spotify + Spicetify:** If using `current_theme = marketplace`, `install.sh` and `theme-switcher.sh --with-spotify` preserve it cleanly via `Themes/marketplace/user.css`. Otherwise run:
    ```bash
    spicetify config current_theme NoirCrimson color_scheme NoirCrimson
    spicetify backup apply
    ```
-5. **VSCodium Noir Crimson Workbench Colors (Optional):** Live VSCodium uses `Catppuccin Mocha` by default (`config/VSCodium/User/settings.json`). If you also want the custom `#090708`/`#C81018` workbench overrides extracted from Code-OSS, merge `config/VSCodium/noir-crimson-workbench-colors.json` into `~/.config/VSCodium/User/settings.json`.
+5. **Vanilla Arch Linux Notes:** `install.sh` skips `pacman` packages not in the active sync DB (`--skip-packages` also works cleanly). All runtime paths use `$HOME`/XDG conventions (`__HOME__` tokens in this repo are expanded by `install.sh`), and `scripts/generate-papirus-themes.sh` pre-caches all 5 deduplicated Papirus folder variants under `~/.local/share/icons/`.
 6. **Antigravity Launcher:** `antigravity.desktop` points to `~/Desktop/Antigravity-x64/antigravity`. Place or symlink the extracted Antigravity binary there if used.
 7. **MPD Music Directory:** `config/mpd/mpd.conf` sets `music_directory "/mnt/data/Music"`. Adjust this path if your music library lives elsewhere on a new machine.
 
@@ -110,7 +132,8 @@ Existing files that differ from the repository are automatically backed up to `~
 | | `Super + B` | Launch Firefox |
 | | `Super + E` | Launch Dolphin (`XDG_MENU_PREFIX=plasma-`) |
 | | `Super + /` / `Super + F1` | Searchable Hyprland keybinds cheatsheet |
-| | `Super + W` | Visual 3×3 wallpaper grid picker |
+| | `Super + W` | Theme-scoped 3×3 wallpaper grid picker (`[ All Wallpapers ]` toggle) |
+| | `Super + Shift + T` | Curated Multi-Theme Switcher (Rofi palette picker) |
 | | `Super + V` | Clipboard history (`cliphist` + Rofi) |
 | | `Super + X` | Power menu (Lock / Suspend / Logout / Reboot / Shutdown) |
 | | `Super + Esc` / `Super + Alt + L` | Lock screen (`hyprlock`) |
@@ -145,7 +168,8 @@ Existing files that differ from the repository are automatically backed up to `~
 
 - **Hyprland Lua Modular Config:** `hyprland.lua` loads focused submodules (`monitors.lua`, `env.lua`, `input.lua`, `appearance.lua`, `rules.lua`, `autostart.lua`, `keybinds.lua`). Hyprland environment variables stay isolated from KDE Plasma sessions.
 - **Battery-First Compositor:** Blur and shadows disabled; crisp, short cubic-bezier animations; `hypridle` dims at 3m, locks at 5m, DPMS off at 6m, and suspends at 15m.
-- **Unified Toolkits & Icons:** `adw-gtk3-dark` + custom GTK3/GTK4 `@define-color` overrides, Flatpak read-only overrides, `qt5ct`/`qt6ct` Breeze palettes + KDE `NoirCrimson.colors`, `macOS` cursor (`v2.0.1`), and `Papirus-Dark-Crimson` (1,392 carmine folder symlinks dynamically generated by `scripts/generate-papirus-crimson.sh`).
+- **Unified Toolkits & Icons:** `adw-gtk3-dark` + dynamic GTK3/GTK4 `@define-color` overrides, Flatpak read-only overrides, `qt5ct`/`qt6ct` Breeze palettes + KDE `HyprActiveTheme.colors`, `macOS` cursor (`v2.0.1`), and 5 pre-cached Papirus folder variants (`Papirus-Dark-{Crimson,Violet,Grey,Teal,Cyan}`) generated once by `scripts/generate-papirus-themes.sh` for sub-5ms icon switching.
+- **Zero-Daemon Switching:** No background watcher or polling service; `theme-engine.py` runs strictly on demand under `flock`, validates and stages all 19 templates atomically via `os.replace()`, enforces a 210 MiB RSS hygiene ceiling on `hyprpaper`, and exits in `< 400ms`.
 - **Power & Thermal (`system/etc/tlp.d/99-laith-power.conf`):** Tuned for Acer Aspire A315-56 (`i3-1005G1` Ice Lake): `powersave` governor + HWP dynamic boost, `balance_performance`/`balance_power` EPP, SATA/AHCI `med_power_with_dipm`, PCIe runtime PM, USB autosuspend, and audio power saving.
 - **Memory & Storage Hygiene:** 50% RAM ZRAM (`zstd`) with high swappiness (`150`) and zero page-cluster (`99-zram-tuning.conf`), `systemd-oomd`, `100M` caps on both `journald` and `systemd-coredump`, `paccache -k1` + uninstalled pruning drop-in, and weekly `fstrim.timer`.
 - **Mount Options (`/etc/fstab`):** Ensure `noatime` is set on root and data partitions (`ext4`) to reduce SSD metadata writes.

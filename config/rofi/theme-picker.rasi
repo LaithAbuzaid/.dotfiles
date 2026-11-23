@@ -1,0 +1,28 @@
+/* Curated Theme Switcher Overlay (Super + Shift + T, 1366x768 tuned) */
+
+@import "~/.config/rofi/noir-crimson.rasi"
+
+window {
+    width: 620px;
+}
+
+mainbox {
+    spacing: 10px;
+    children: [ inputbar, listview ];
+}
+
+listview {
+    lines:        6;
+    columns:      1;
+    fixed-height: true;
+    scrollbar:    false;
+    spacing:      5px;
+}
+
+element {
+    padding: 8px 12px;
+}
+
+element-icon {
+    enabled: false;
+}

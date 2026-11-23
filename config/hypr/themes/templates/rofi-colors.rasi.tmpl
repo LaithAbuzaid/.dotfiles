@@ -1,0 +1,35 @@
+/* Active Theme: {{display_name}} ({{id}}) */
+
+configuration {
+    icon-theme: "{{papirus_icon_theme}}";
+}
+
+* {
+    bg0:            {{bg_base}};
+    bg1:            {{bg_surface}};
+    bg2:            {{bg_elevated}};
+    bg3:            {{bg_overlay}};
+    bg4:            {{bg_selection}};
+
+    border-active:  {{border_active_start}};
+    border-subtle:  {{border_subtle}};
+    border-dim:     {{border_inactive}};
+
+    accent:         {{accent_primary}};
+    accent-sec:     {{accent_secondary}};
+    accent-muted:   {{accent_muted}};
+    accent-hover:   {{accent_hover}};
+    accent-bright:  {{accent_bright}};
+    on-accent:      {{on_accent}};
+
+    fg:             {{text_primary}};
+    fg-dim:         {{text_secondary}};
+    fg-muted:       {{text_muted}};
+
+    /* Semantic aliases */
+    oxblood:        {{border_inactive}};
+    burgundy:       {{accent_muted}};
+    crimson:        {{accent_primary}};
+    crimson-hi:     {{accent_hover}};
+    spark:          {{accent_bright}};
+}

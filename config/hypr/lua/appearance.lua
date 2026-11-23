@@ -8,8 +8,8 @@ hl.config({
         gaps_out = 6,
         border_size = 2,
         col = {
-            active_border = { colors = { c.crimson, c.burgundy }, angle = 45 },
-            inactive_border = c.oxblood,
+            active_border = { colors = { c.border_active_start, c.border_active_end }, angle = 45 },
+            inactive_border = c.border_inactive,
         },
         layout = "dwindle",
         resize_on_border = true,

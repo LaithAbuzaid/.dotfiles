@@ -1,0 +1,27 @@
+/* Active Theme: Noir Obsidian & Crimson (noir-obsidian-crimson) — Spicetify Marketplace Snippet */
+
+:root {
+    --font-family: "JetBrainsMono Nerd Font", monospace;
+    --spice-text: #EAE0E0;
+    --spice-subtext: #A69295;
+    --spice-main: #090708;
+    --spice-main-elevated: #110C0E;
+    --spice-highlight: #24181C;
+    --spice-highlight-elevated: #2F2025;
+    --spice-sidebar: #110C0E;
+    --spice-player: #110C0E;
+    --spice-card: #1A1215;
+    --spice-shadow: #090708;
+    --spice-selected-row: #C81018;
+    --spice-button: #C81018;
+    --spice-button-active: #D91E2A;
+    --spice-button-disabled: #3D0A0E;
+    --spice-tab-active: #1A1215;
+    --spice-notification: #C81018;
+    --spice-notification-error: #F24455;
+    --spice-misc: #6E5B5E;
+}
+
+.main-nowPlayingBar-container {
+    border-top: 1px solid #3D0A0E;
+}

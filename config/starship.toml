@@ -1,4 +1,4 @@
-palette = "noir_crimson"
+palette = "hypr_active"
 add_newline = false
 
 format = """
@@ -25,7 +25,8 @@ format = "([$all_status$ahead_behind]($style) )"
 success_symbol = "[❯](bold sage)"
 error_symbol = "[❯](bold spark)"
 
-[palettes.noir_crimson]
+# BEGIN HYPR-THEME PALETTE
+[palettes.hypr_active]
 void = "#090708"
 surface0 = "#110C0E"
 surface1 = "#1A1215"
@@ -42,3 +43,4 @@ amber = "#D49B54"
 slate = "#6E8CA8"
 wine = "#A85470"
 verdigris = "#6B9E9E"
+# END HYPR-THEME PALETTE

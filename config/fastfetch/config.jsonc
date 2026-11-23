@@ -1,6 +1,5 @@
 {
   "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/master/doc/json_schema.json",
-
   "display": {
     "key": {
       "width": 10
@@ -10,7 +9,6 @@
     },
     "separator": "  "
   },
-
   "logo": {
     "type": "kitty-direct",
     "source": "__HOME__/.config/fastfetch/logos/marin.png",
@@ -20,10 +18,8 @@
       "right": 3
     }
   },
-
   "modules": [
     "break",
-
     {
       "type": "os",
       "key": "os",
@@ -88,9 +84,7 @@
       ],
       "format": "{size-used} / {size-total}"
     },
-
     "break",
-
     {
       "type": "custom",
       "format": "\u001b[38;2;61;10;14m󰮯 \u001b[38;2;107;15;22m󰊠 \u001b[38;2;200;16;24m󰊠 \u001b[38;2;217;30;42m󰊠 \u001b[38;2;242;68;85m󰊠 \u001b[38;2;234;224;224m󰊠 \u001b[38;2;166;146;149m󰊠"

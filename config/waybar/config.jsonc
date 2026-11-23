@@ -5,7 +5,6 @@
   "spacing": 0,
   "exclusive": true,
   "reload_style_on_change": true,
-
   "modules-left": [
     "custom/launcher",
     "hyprland/workspaces",
@@ -28,14 +27,12 @@
     "custom/cheatsheet",
     "custom/power"
   ],
-
   "custom/launcher": {
     "format": "󰣇",
     "tooltip": true,
     "tooltip-format": "Applications (Super + Space)",
     "on-click": "rofi -show drun"
   },
-
   "hyprland/workspaces": {
     "format": "{id}",
     "on-click": "activate",
@@ -44,7 +41,6 @@
       "*": 5
     }
   },
-
   "hyprland/window": {
     "format": "{title}",
     "max-length": 36,
@@ -55,7 +51,6 @@
       "(.*) — Dolphin": "󰉋 $1"
     }
   },
-
   "clock": {
     "format": "{:%H:%M · %a %d %b}",
     "tooltip-format": "<tt><small>{calendar}</small></tt>",
@@ -71,7 +66,6 @@
       }
     }
   },
-
   "custom/media": {
     "exec": "~/.config/hypr/scripts/media-status.sh",
     "interval": 3,
@@ -81,14 +75,12 @@
     "on-scroll-up": "playerctl next",
     "on-scroll-down": "playerctl previous"
   },
-
   "hyprland/language": {
     "format": "{}",
     "format-en": "US",
     "format-ar": "AR",
     "on-click": "hyprctl switchxkblayout current next"
   },
-
   "network": {
     "format-wifi": "󰤨 {signalStrength}%",
     "format-ethernet": "󰈀 ETH",
@@ -98,7 +90,6 @@
     "tooltip-format-disconnected": "Disconnected",
     "on-click": "nm-connection-editor"
   },
-
   "bluetooth": {
     "format": "󰂯",
     "format-connected": "󰂱 {num_connections}",
@@ -108,16 +99,18 @@
     "tooltip-format-enumerate-connected": "{device_alias}",
     "on-click": "blueman-manager"
   },
-
   "wireplumber": {
     "format": "{icon} {volume}%",
     "format-muted": "󰝟 Mute",
-    "format-icons": ["󰕿", "󰖀", "󰕾"],
+    "format-icons": [
+      "󰕿",
+      "󰖀",
+      "󰕾"
+    ],
     "scroll-step": 5,
     "on-click": "~/.config/hypr/scripts/audio-popover.py",
     "on-click-right": "pavucontrol"
   },
-
   "cpu": {
     "interval": 2,
     "format": "󰻠 {usage}%",
@@ -128,7 +121,6 @@
     },
     "on-click": "kitty -e btop"
   },
-
   "memory": {
     "interval": 3,
     "format": "{used:0.1f}G",
@@ -139,7 +131,6 @@
     },
     "on-click": "kitty -e btop"
   },
-
   "battery": {
     "bat": "BAT1",
     "adapter": "ACAD",
@@ -150,10 +141,21 @@
     "format": "{icon} {capacity}%",
     "format-charging": "󰂄 {capacity}%",
     "format-plugged": "󰚥 {capacity}%",
-    "format-icons": ["󰂎", "󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"],
+    "format-icons": [
+      "󰂎",
+      "󰁺",
+      "󰁻",
+      "󰁼",
+      "󰁽",
+      "󰁾",
+      "󰁿",
+      "󰂀",
+      "󰂁",
+      "󰂂",
+      "󰁹"
+    ],
     "tooltip-format": "{timeTo} · {power:.1f}W"
   },
-
   "custom/dnd": {
     "exec": "~/.config/hypr/scripts/dnd-toggle.sh --status",
     "interval": 10,
@@ -161,23 +163,20 @@
     "return-type": "json",
     "on-click": "~/.config/hypr/scripts/dnd-toggle.sh"
   },
-
   "tray": {
     "icon-size": 14,
     "spacing": 6
   },
-
   "custom/cheatsheet": {
     "format": "󰌌",
     "tooltip": true,
     "tooltip-format": "Hyprland Keybinds (Super + / or Super + F1)",
     "on-click": "~/.config/hypr/scripts/keybinds-cheatsheet.sh"
   },
-
   "custom/power": {
     "format": "󰐥",
     "tooltip": true,
-    "tooltip-format": "Power Menu (Super + X)",
+    "tooltip-format": "Power Menu (Super + X / Power)",
     "on-click": "~/.config/hypr/scripts/power-menu.sh"
   }
 }

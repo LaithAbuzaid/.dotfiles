@@ -1,0 +1,35 @@
+/* Active Theme: Noir Obsidian & Crimson (noir-obsidian-crimson) */
+
+configuration {
+    icon-theme: "Papirus-Dark-Crimson";
+}
+
+* {
+    bg0:            #090708;
+    bg1:            #110C0E;
+    bg2:            #1A1215;
+    bg3:            #24181C;
+    bg4:            #2F2025;
+
+    border-active:  #C81018;
+    border-subtle:  #2F2025;
+    border-dim:     #3D0A0E;
+
+    accent:         #C81018;
+    accent-sec:     #3D0A0E;
+    accent-muted:   #6B0F16;
+    accent-hover:   #D91E2A;
+    accent-bright:  #F24455;
+    on-accent:      #EAE0E0;
+
+    fg:             #EAE0E0;
+    fg-dim:         #A69295;
+    fg-muted:       #6E5B5E;
+
+    /* Semantic aliases */
+    oxblood:        #3D0A0E;
+    burgundy:       #6B0F16;
+    crimson:        #C81018;
+    crimson-hi:     #D91E2A;
+    spark:          #F24455;
+}

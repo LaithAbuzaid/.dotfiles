@@ -263,6 +263,7 @@ KEY_NAMES = {
     "mouse:273": "RMB",
     "mouse_down": "Wheel Down",
     "mouse_up": "Wheel Up",
+    "XF86PowerOff": "Power Button",
 }
 
 def fmt_combo(mods, key):
@@ -279,6 +280,8 @@ def describe_action(disp, arg):
             return ("System", "Keybind Cheat Sheet (This Overlay)")
         if arg == "kitty":
             return ("Apps", "Launch Terminal (Kitty)")
+        if "theme-picker-rofi.sh" in arg:
+            return ("Apps", "Theme Switcher (Curated Palettes)")
         if "rofi" in arg:
             return ("Apps", "App Launcher (Rofi)")
         if arg == "firefox":
@@ -374,6 +377,9 @@ for idx, (mods, key, disp, arg) in enumerate(raw_binds):
     elif desc == "Lock Screen (Hyprlock)":
         for j, *_ in group: handled.add(j)
         add_row(cat, " / ".join(fmt_combo(m, k) for _, m, k, *_ in group), desc)
+    elif desc == "Power / Logout Menu":
+        for j, *_ in group: handled.add(j)
+        add_row(cat, " / ".join(fmt_combo(m, k) for _, m, k, *_ in group), desc)
     elif desc == "Move Focus (Vim HJKL / Arrows)":
         for j, *_ in group: handled.add(j)
         add_row("Windows", "Super + H/J/K/L / Arrows", "Move Window Focus")
@@ -427,13 +433,28 @@ if os.path.exists(input_path):
 ORDER = ["Apps", "Windows", "Workspaces", "Capture/Media", "System"]
 entries.sort(key=lambda item: ORDER.index(item[0]) if item[0] in ORDER else 99)
 
+accent_col = "#D91E2A"
+key_col_hex = "#EAE0E0"
+desc_col_hex = "#A69295"
+pal_json = os.path.expanduser("~/.config/hypr/themes/current/palette.json")
+if os.path.isfile(pal_json):
+    try:
+        import json
+        with open(pal_json, encoding="utf-8") as pf:
+            pal = json.load(pf)
+        accent_col = pal.get("accent_hover", accent_col)
+        key_col_hex = pal.get("text_primary", key_col_hex)
+        desc_col_hex = pal.get("text_secondary", desc_col_hex)
+    except Exception:
+        pass
+
 for cat, shortcut, desc in entries:
     cat_tag = html.escape(f"[{cat}]".ljust(16))
     key_col = html.escape(shortcut.ljust(28))
     desc_col = html.escape(desc)
     print(
-        f"<span foreground='#D91E2A' weight='bold'>{cat_tag}</span> "
-        f"<span foreground='#EAE0E0' weight='bold'>{key_col}</span> "
-        f"<span foreground='#A69295'>{desc_col}</span>"
+        f"<span foreground='{accent_col}' weight='bold'>{cat_tag}</span> "
+        f"<span foreground='{key_col_hex}' weight='bold'>{key_col}</span> "
+        f"<span foreground='{desc_col_hex}'>{desc_col}</span>"
     )
 PY

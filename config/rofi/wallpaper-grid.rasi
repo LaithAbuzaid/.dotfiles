@@ -3,7 +3,7 @@
 @import "~/.config/rofi/noir-crimson.rasi"
 
 window {
-    width: 780px;
+    width: 820px;
 }
 
 listview {
@@ -23,7 +23,7 @@ element {
 }
 
 element-icon {
-    size:             180px;
+    size:             156px;
     horizontal-align: 0.5;
 }
 

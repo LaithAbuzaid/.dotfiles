@@ -1,4 +1,6 @@
-/* Noir Obsidian & Blood Crimson — Waybar (28px, 1366x768) */
+/* Dynamic Curated Theme — Waybar (28px, 1366x768) */
+
+@import "../hypr/themes/current/waybar-colors.css";
 
 * {
     font-family: "JetBrainsMono Nerd Font", monospace;
@@ -10,98 +12,98 @@
 }
 
 window#waybar {
-    background-color: #110C0E;
-    color: #EAE0E0;
-    border-bottom: 1px solid #3D0A0E;
+    background-color: @bg_surface;
+    color: @text_primary;
+    border-bottom: 1px solid @border_inactive;
 }
 
 tooltip {
-    background-color: #110C0E;
-    border: 1px solid #6B0F16;
+    background-color: @bg_surface;
+    border: 1px solid @accent_muted;
     border-radius: 6px;
 }
 
 tooltip label {
-    color: #EAE0E0;
+    color: @text_primary;
     padding: 4px 6px;
 }
 
 #custom-launcher {
-    color: #C81018;
+    color: @accent_primary;
     font-size: 14px;
     padding: 0 10px 0 12px;
 }
 
 #custom-launcher:hover {
-    color: #F24455;
+    color: @accent_bright;
 }
 
 #workspaces {
     margin: 3px 6px 3px 0;
     padding: 0 2px;
-    background-color: #1A1215;
+    background-color: @bg_elevated;
     border-radius: 5px;
-    border: 1px solid #2F2025;
+    border: 1px solid @border_subtle;
 }
 
 #workspaces button {
     padding: 0 7px;
     margin: 2px 1px;
-    color: #6E5B5E;
+    color: @text_muted;
     background-color: transparent;
     border-radius: 4px;
     transition: background-color 150ms ease, color 150ms ease;
 }
 
 #workspaces button.occupied {
-    color: #A69295;
-    background-color: #24181C;
+    color: @text_secondary;
+    background-color: @bg_overlay;
 }
 
 #workspaces button.active {
-    color: #EAE0E0;
-    background-color: #C81018;
+    color: @on_accent;
+    background-color: @accent_primary;
     font-weight: 700;
 }
 
 #workspaces button.urgent {
-    color: #EAE0E0;
-    background-color: #F24455;
+    color: @on_accent;
+    background-color: @accent_bright;
 }
 
 #workspaces button:hover {
-    color: #EAE0E0;
-    background-color: #3D0A0E;
+    color: @text_primary;
+    background-color: @border_inactive;
 }
 
 #window {
-    color: #A69295;
+    color: @text_secondary;
     padding: 0 8px;
 }
 
 #clock {
-    color: #EAE0E0;
+    color: @text_primary;
     font-weight: 600;
     padding: 0 10px;
 }
 
 #custom-media {
-    background-color: #1A1215;
-    color: #A69295;
-    border: 1px solid #3D0A0E;
+    background-color: @bg_elevated;
+    color: @text_secondary;
+    border: 1px solid @border_inactive;
     border-radius: 5px;
     margin: 3px 4px;
     padding: 0 8px;
 }
 
 #custom-media.playing {
-    color: #EAE0E0;
-    border-color: #6B0F16;
+    color: @text_primary;
+    border-color: @accent_muted;
 }
 
 #custom-media:not(.stopped):hover {
-    border-color: #C81018;
-    color: #EAE0E0;
+    border-color: @accent_primary;
+    color: @text_primary;
 }
 
 #custom-media.stopped {
@@ -124,61 +126,61 @@ tooltip label {
 #custom-power {
     padding: 0 7px;
     margin: 3px 2px;
-    background-color: #1A1215;
-    color: #EAE0E0;
+    background-color: @bg_elevated;
+    color: @text_primary;
     border-radius: 5px;
-    border: 1px solid #24181C;
+    border: 1px solid @bg_overlay;
 }
 
 #language {
-    color: #D91E2A;
+    color: @accent_hover;
     font-weight: 700;
 }
 
 #network.disconnected,
 #bluetooth.disabled,
 #wireplumber.muted {
-    color: #6E5B5E;
+    color: @text_muted;
 }
 
 #cpu:hover,
 #memory:hover,
 #wireplumber:hover {
-    border-color: #C81018;
+    border-color: @accent_primary;
 }
 
 #cpu.warning,
 #memory.warning {
-    color: #F24455;
-    border-color: #6B0F16;
+    color: @status_err;
+    border-color: @accent_muted;
 }
 
 #cpu.critical,
 #memory.critical {
-    color: #F24455;
-    background-color: #3D0A0E;
-    border-color: #C81018;
+    color: @status_err;
+    background-color: @border_inactive;
+    border-color: @accent_primary;
 }
 
 #battery.charging,
 #battery.plugged {
-    color: #6EA87B;
+    color: @status_ok;
 }
 
 #battery.warning:not(.charging) {
-    color: #D49B54;
-    border-color: #6B0F16;
+    color: @status_warn;
+    border-color: @accent_muted;
 }
 
 #battery.critical:not(.charging) {
-    color: #EAE0E0;
-    background-color: #C81018;
-    border-color: #F24455;
+    color: @on_accent;
+    background-color: @accent_primary;
+    border-color: @accent_bright;
 }
 
 #custom-dnd.dnd {
-    color: #F24455;
-    border-color: #6B0F16;
+    color: @status_err;
+    border-color: @accent_muted;
 }
 
 #tray {
@@ -186,23 +188,23 @@ tooltip label {
 }
 
 #custom-cheatsheet {
-    color: #A69295;
+    color: @text_secondary;
     padding: 0 8px;
 }
 
 #custom-cheatsheet:hover {
-    background-color: #3D0A0E;
-    border-color: #C81018;
-    color: #EAE0E0;
+    background-color: @border_inactive;
+    border-color: @accent_primary;
+    color: @text_primary;
 }
 
 #custom-power {
-    color: #D91E2A;
+    color: @accent_hover;
     padding: 0 9px;
     margin-right: 6px;
 }
 
 #custom-power:hover {
-    background-color: #C81018;
-    color: #EAE0E0;
+    background-color: @accent_primary;
+    color: @on_accent;
 }

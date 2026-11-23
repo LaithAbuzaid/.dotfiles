@@ -27,6 +27,9 @@ from gi.repository import Gdk, GLib, GLibUnix, Gtk, GtkLayerShell, Pango
 
 RUNTIME_DIR = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
 PID_FILE = os.path.join(RUNTIME_DIR, "audio-popover.pid")
+THEME_COLORS_CSS = os.path.expanduser(
+    "~/.config/hypr/themes/current/popover-colors.css"
+)
 
 CSS = """
 window {
@@ -35,37 +38,37 @@ window {
 }
 
 #popover-card {
-    background-color: #110C0E;
-    border: 2px solid #C81018;
+    background-color: @bg_surface;
+    border: 2px solid @accent_primary;
     border-radius: 10px;
     padding: 14px;
-    color: #EAE0E0;
+    color: @text_primary;
 }
 
 #header-title {
-    color: #D91E2A;
+    color: @accent_hover;
     font-size: 10px;
     font-weight: 700;
     letter-spacing: 0.8px;
 }
 
 #section-title {
-    color: #6E5B5E;
+    color: @text_muted;
     font-size: 9px;
     font-weight: 700;
     letter-spacing: 0.7px;
 }
 
 #divider {
-    background-color: #24181C;
+    background-color: @bg_overlay;
     min-height: 1px;
 }
 
 button.hdr-btn {
-    background-color: #1A1215;
+    background-color: @bg_elevated;
     background-image: none;
-    color: #A69295;
-    border: 1px solid #3D0A0E;
+    color: @text_secondary;
+    border: 1px solid @border_inactive;
     border-radius: 6px;
     padding: 3px 8px;
     min-height: 24px;
@@ -76,15 +79,15 @@ button.hdr-btn {
 }
 
 button.hdr-btn:hover {
-    background-color: #24181C;
-    border-color: #C81018;
-    color: #EAE0E0;
+    background-color: @bg_overlay;
+    border-color: @accent_primary;
+    color: @text_primary;
 }
 
 button.hdr-btn.mic-muted {
-    background-color: #3D0A0E;
-    border-color: #C81018;
-    color: #F24455;
+    background-color: @border_inactive;
+    border-color: @accent_primary;
+    color: @accent_bright;
     font-weight: 700;
 }
 
@@ -95,10 +98,10 @@ button.mixer-btn {
 }
 
 button.mute-btn {
-    background-color: #1A1215;
+    background-color: @bg_elevated;
     background-image: none;
-    color: #D91E2A;
-    border: 1px solid #3D0A0E;
+    color: @accent_hover;
+    border: 1px solid @border_inactive;
     border-radius: 7px;
     padding: 4px 8px;
     min-width: 32px;
@@ -110,48 +113,48 @@ button.mute-btn {
 }
 
 button.mute-btn:hover {
-    background-color: #24181C;
-    border-color: #C81018;
-    color: #F24455;
+    background-color: @bg_overlay;
+    border-color: @accent_primary;
+    color: @accent_bright;
 }
 
 button.mute-btn.muted {
-    background-color: #C81018;
-    border-color: #F24455;
-    color: #EAE0E0;
+    background-color: @accent_primary;
+    border-color: @accent_bright;
+    color: @on_accent;
 }
 
 #vol-pct {
-    color: #EAE0E0;
+    color: @text_primary;
     font-size: 11px;
     font-weight: 600;
     min-width: 36px;
 }
 
 #vol-pct.muted {
-    color: #F24455;
+    color: @accent_bright;
 }
 
 scale#master-scale trough {
-    background-color: #090708;
-    border: 1px solid #3D0A0E;
+    background-color: @bg_base;
+    border: 1px solid @border_inactive;
     border-radius: 4px;
     min-height: 7px;
 }
 
 scale#master-scale highlight {
-    background-color: #C81018;
+    background-color: @accent_primary;
     border-radius: 4px;
     min-height: 7px;
 }
 
 scale#master-scale.muted highlight {
-    background-color: #6E5B5E;
+    background-color: @text_muted;
 }
 
 scale#master-scale slider {
-    background-color: #EAE0E0;
-    border: 2px solid #C81018;
+    background-color: @text_primary;
+    border: 2px solid @accent_primary;
     border-radius: 99px;
     min-width: 15px;
     min-height: 15px;
@@ -160,15 +163,15 @@ scale#master-scale slider {
 }
 
 scale#master-scale slider:hover {
-    background-color: #F24455;
-    border-color: #EAE0E0;
+    background-color: @accent_bright;
+    border-color: @text_primary;
 }
 
 button.sink-btn {
-    background-color: #1A1215;
+    background-color: @bg_elevated;
     background-image: none;
-    color: #A69295;
-    border: 1px solid #24181C;
+    color: @text_secondary;
+    border: 1px solid @bg_overlay;
     border-radius: 7px;
     padding: 6px 10px;
     min-height: 30px;
@@ -179,39 +182,47 @@ button.sink-btn {
 }
 
 button.sink-btn:hover {
-    background-color: #24181C;
-    border-color: #6B0F16;
-    color: #EAE0E0;
+    background-color: @bg_overlay;
+    border-color: @accent_muted;
+    color: @text_primary;
 }
 
 button.sink-btn.active {
-    background-color: #3D0A0E;
-    border-color: #C81018;
-    color: #EAE0E0;
+    background-color: @border_inactive;
+    border-color: @accent_primary;
+    color: @text_primary;
     font-weight: 700;
 }
 
 #sink-icon {
-    color: #A69295;
+    color: @text_secondary;
     font-size: 13px;
     min-width: 18px;
 }
 
 button.sink-btn.active #sink-icon {
-    color: #F24455;
+    color: @accent_bright;
 }
 
 #sink-dot {
-    color: #F24455;
+    color: @accent_bright;
     font-size: 10px;
 }
 
 #empty-label {
-    color: #6E5B5E;
+    color: @text_muted;
     font-size: 11px;
     padding: 4px 2px;
 }
 """
+
+
+def load_themed_css():
+    try:
+        with open(THEME_COLORS_CSS, encoding="utf-8") as fh:
+            return fh.read() + "\n" + CSS
+    except OSError:
+        return CSS
 
 
 def run_cmd(args, timeout=1.5):
@@ -458,7 +469,7 @@ class AudioPopover(Gtk.Window):
 
     def _apply_css(self):
         provider = Gtk.CssProvider()
-        provider.load_from_data(CSS.encode("utf-8"))
+        provider.load_from_data(load_themed_css().encode("utf-8"))
         Gtk.StyleContext.add_provider_for_screen(
             Gdk.Screen.get_default(),
             provider,
