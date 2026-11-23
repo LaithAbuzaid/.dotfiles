@@ -16,8 +16,6 @@
   ],
   "modules-right": [
     "hyprland/language",
-    "network",
-    "bluetooth",
     "wireplumber",
     "cpu",
     "memory",
@@ -58,11 +56,11 @@
       "mode": "month",
       "weeks-pos": "right",
       "format": {
-        "months": "<span color='#EAE0E0'><b>{}</b></span>",
-        "days": "<span color='#A69295'>{}</span>",
-        "weeks": "<span color='#6E5B5E'>W{}</span>",
-        "weekdays": "<span color='#C81018'><b>{}</b></span>",
-        "today": "<span color='#F24455'><b><u>{}</u></b></span>"
+        "months": "<span color='#ECFDF5'><b>{}</b></span>",
+        "days": "<span color='#94C4B0'>{}</span>",
+        "weeks": "<span color='#547A6A'>W{}</span>",
+        "weekdays": "<span color='#10B981'><b>{}</b></span>",
+        "today": "<span color='#34D399'><b><u>{}</u></b></span>"
       }
     }
   },
