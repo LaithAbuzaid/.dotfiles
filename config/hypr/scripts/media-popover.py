@@ -213,7 +213,69 @@ scale#vol-scale slider:hover {
     background-color: @accent_bright;
     border-color: @text_primary;
 }
+
+#seek-pos,
+#seek-dur {
+    color: @text_secondary;
+    font-size: 10px;
+    font-weight: 600;
+    min-width: 34px;
+}
+
+#seek-pos.disabled,
+#seek-dur.disabled {
+    color: @text_muted;
+}
+
+scale#seek-scale trough {
+    background-color: @bg_base;
+    border: 1px solid @border_inactive;
+    border-radius: 3px;
+    min-height: 4px;
+}
+
+scale#seek-scale highlight {
+    background-color: @accent_primary;
+    border-radius: 3px;
+    min-height: 4px;
+}
+
+scale#seek-scale:disabled highlight {
+    background-color: @bg_overlay;
+}
+
+scale#seek-scale slider {
+    background-color: @text_primary;
+    border: 2px solid @accent_primary;
+    border-radius: 99px;
+    min-width: 11px;
+    min-height: 11px;
+    margin: -4px 0;
+    box-shadow: none;
+}
+
+scale#seek-scale slider:hover {
+    background-color: @accent_bright;
+    border-color: @text_primary;
+}
+
+scale#seek-scale:disabled slider {
+    background-color: @bg_overlay;
+    border-color: @border_inactive;
+}
 """
+
+
+def format_timestamp(seconds):
+    if seconds is None or seconds < 0:
+        return "--:--"
+    total = max(0, int(round(seconds)))
+    hours = total // 3600
+    mins = (total % 3600) // 60
+    secs = total % 60
+    if hours > 0:
+        return f"{hours}:{mins:02d}:{secs:02d}"
+    return f"{mins}:{secs:02d}"
 
 
 def load_themed_css():
@@ -341,10 +403,17 @@ class MediaPopover(Gtk.Window):
 
         self._current_art_url = ""
         self._art_token = 0
+        self._active_player = ""
         self._syncing_volume = False
         self._vol_source = "mpris"
         self._vol_debounce_id = None
         self._ignore_vol_poll_until = 0.0
+        self._duration_sec = 0.0
+        self._seekable = False
+        self._syncing_seek = False
+        self._seeking_drag = False
+        self._seek_debounce_id = None
+        self._ignore_seek_poll_until = 0.0
         self._current_loop = "None"
         self._loop_supported = True
 
@@ -455,6 +524,35 @@ class MediaPopover(Gtk.Window):
         divider.set_name("divider")
         card.pack_start(divider, False, False, 0)
 
+        # Seek row: Elapsed | Interactive Scrubber | Duration
+        seek_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        card.pack_start(seek_row, False, False, 0)
+
+        self.pos_lbl = Gtk.Label(label="--:--")
+        self.pos_lbl.set_name("seek-pos")
+        self.pos_lbl.set_xalign(0.0)
+        seek_row.pack_start(self.pos_lbl, False, False, 0)
+
+        self.seek_adj = Gtk.Adjustment(
+            value=0.0, lower=0.0, upper=100.0, step_increment=1.0, page_increment=5.0
+        )
+        self.seek_scale = Gtk.Scale(
+            orientation=Gtk.Orientation.HORIZONTAL, adjustment=self.seek_adj
+        )
+        self.seek_scale.set_name("seek-scale")
+        self.seek_scale.set_draw_value(False)
+        self.seek_scale.set_hexpand(True)
+        self.seek_scale.set_sensitive(False)
+        self.seek_scale.connect("button-press-event", self._on_seek_press)
+        self.seek_scale.connect("button-release-event", self._on_seek_release)
+        self.seek_scale.connect("value-changed", self._on_seek_changed)
+        seek_row.pack_start(self.seek_scale, True, True, 0)
+
+        self.dur_lbl = Gtk.Label(label="--:--")
+        self.dur_lbl.set_name("seek-dur")
+        self.dur_lbl.set_xalign(1.0)
+        seek_row.pack_start(self.dur_lbl, False, False, 0)
+
         # Controls row: Prev | Play/Pause | Next | Repeat
         ctrl_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         ctrl_row.set_halign(Gtk.Align.CENTER)
@@ -520,6 +618,12 @@ class MediaPopover(Gtk.Window):
         if getattr(self, "_poll_id", None):
             GLib.source_remove(self._poll_id)
             self._poll_id = None
+        if getattr(self, "_vol_debounce_id", None):
+            GLib.source_remove(self._vol_debounce_id)
+            self._vol_debounce_id = None
+        if getattr(self, "_seek_debounce_id", None):
+            GLib.source_remove(self._seek_debounce_id)
+            self._seek_debounce_id = None
         remove_own_pid()
         if Gtk.main_level() > 0:
             Gtk.main_quit()
@@ -529,6 +633,11 @@ class MediaPopover(Gtk.Window):
         self.destroy()
         return False
 
+    def _pctl(self, *args):
+        if self._active_player:
+            return ["playerctl", "-p", self._active_player, *args]
+        return ["playerctl", *args]
+
     def _schedule_quick_refresh(self):
         GLib.timeout_add(150, self._one_shot_refresh)
 
@@ -537,15 +646,15 @@ class MediaPopover(Gtk.Window):
         return False
 
     def _on_prev(self, _btn):
-        run_cmd(["playerctl", "previous"])
+        run_cmd(self._pctl("previous"))
         self._schedule_quick_refresh()
 
     def _on_play_pause(self, _btn):
-        run_cmd(["playerctl", "play-pause"])
+        run_cmd(self._pctl("play-pause"))
         self._schedule_quick_refresh()
 
     def _on_next(self, _btn):
-        run_cmd(["playerctl", "next"])
+        run_cmd(self._pctl("next"))
         self._schedule_quick_refresh()
 
     def _on_cycle_loop(self, _btn):
@@ -553,10 +662,101 @@ class MediaPopover(Gtk.Window):
             return
         order = {"None": "Playlist", "Playlist": "Track", "Track": "None"}
         nxt = order.get(self._current_loop, "Playlist")
-        rc, _ = run_cmd(["playerctl", "loop", nxt])
+        rc, _ = run_cmd(self._pctl("loop", nxt))
         if rc == 0:
             self._apply_loop_ui(nxt, True)
         self._schedule_quick_refresh()
+
+    def _on_seek_press(self, _scale, _event):
+        if not self._seekable:
+            return False
+        self._seeking_drag = True
+        if self._seek_debounce_id is not None:
+            GLib.source_remove(self._seek_debounce_id)
+            self._seek_debounce_id = None
+        return False
+
+    def _on_seek_release(self, _scale, _event):
+        if not self._seekable:
+            self._seeking_drag = False
+            return False
+        self._seeking_drag = False
+        if self._seek_debounce_id is not None:
+            GLib.source_remove(self._seek_debounce_id)
+            self._seek_debounce_id = None
+        self._ignore_seek_poll_until = time.monotonic() + 0.6
+        GLib.idle_add(self._commit_seek_from_scale)
+        return False
+
+    def _commit_seek_from_scale(self):
+        self._commit_seek(self.seek_scale.get_value())
+        return False
+
+    def _on_seek_changed(self, scale):
+        if self._syncing_seek or not self._seekable or self._duration_sec <= 0:
+            return
+        val = max(0.0, min(float(scale.get_value()), self._duration_sec))
+        pos_txt = format_timestamp(val)
+        dur_txt = format_timestamp(self._duration_sec)
+        self.pos_lbl.set_text(pos_txt)
+        self.seek_scale.set_tooltip_text(f"{pos_txt} / {dur_txt}")
+        self._ignore_seek_poll_until = time.monotonic() + 0.6
+        if not self._seeking_drag:
+            if self._seek_debounce_id is not None:
+                GLib.source_remove(self._seek_debounce_id)
+            self._seek_debounce_id = GLib.timeout_add(60, self._commit_seek, val)
+
+    def _commit_seek(self, target_sec):
+        self._seek_debounce_id = None
+        if not self._seekable or self._duration_sec <= 0:
+            return False
+        clamped = max(0.0, min(float(target_sec), self._duration_sec))
+        self._ignore_seek_poll_until = time.monotonic() + 0.6
+        run_cmd(self._pctl("position", f"{clamped:.2f}"))
+        return False
+
+    def _update_seek_ui(self, has_player, pos_sec, duration_sec):
+        seekable = bool(has_player and duration_sec is not None and 0.5 <= duration_sec <= 86400 * 7)
+        self._seekable = seekable
+        self._duration_sec = duration_sec if seekable else 0.0
+
+        pos_ctx = self.pos_lbl.get_style_context()
+        dur_ctx = self.dur_lbl.get_style_context()
+
+        if not seekable:
+            self._seeking_drag = False
+            pos_ctx.add_class("disabled")
+            dur_ctx.add_class("disabled")
+            self.seek_scale.set_sensitive(False)
+            self._syncing_seek = True
+            self.seek_adj.set_upper(100.0)
+            self.seek_scale.set_value(0.0)
+            self._syncing_seek = False
+            if has_player and pos_sec is not None and pos_sec >= 0:
+                self.pos_lbl.set_text(format_timestamp(pos_sec))
+            else:
+                self.pos_lbl.set_text("--:--")
+            self.dur_lbl.set_text("--:--")
+            self.seek_scale.set_tooltip_text("Seeking unavailable")
+            return
+
+        pos_ctx.remove_class("disabled")
+        dur_ctx.remove_class("disabled")
+        self.seek_scale.set_sensitive(True)
+        dur_txt = format_timestamp(duration_sec)
+        self.dur_lbl.set_text(dur_txt)
+
+        if self._seeking_drag or time.monotonic() < self._ignore_seek_poll_until:
+            return
+
+        clamped_pos = max(0.0, min(float(pos_sec or 0.0), duration_sec))
+        pos_txt = format_timestamp(clamped_pos)
+        self._syncing_seek = True
+        self.seek_adj.set_upper(max(1.0, duration_sec))
+        self.seek_scale.set_value(clamped_pos)
+        self._syncing_seek = False
+        self.pos_lbl.set_text(pos_txt)
+        self.seek_scale.set_tooltip_text(f"{pos_txt} / {dur_txt}")
 
     def _on_volume_changed(self, scale):
         if self._syncing_volume:
@@ -571,7 +771,7 @@ class MediaPopover(Gtk.Window):
     def _commit_volume(self, val):
         self._vol_debounce_id = None
         if self._vol_source == "mpris":
-            rc, _ = run_cmd(["playerctl", "volume", f"{val / 100.0:.3f}"])
+            rc, _ = run_cmd(self._pctl("volume", f"{val / 100.0:.3f}"))
             if rc != 0:
                 self._vol_source = "wpctl"
                 run_cmd(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"])
@@ -727,7 +927,7 @@ class MediaPopover(Gtk.Window):
 
     def _read_volume(self, has_player):
         if has_player:
-            rc, out = run_cmd(["playerctl", "volume"])
+            rc, out = run_cmd(self._pctl("volume"))
             if rc == 0 and out:
                 try:
                     val = float(out)
@@ -745,13 +945,41 @@ class MediaPopover(Gtk.Window):
                 return "wpctl", pct, muted
         return "wpctl", 0, False
 
+    def _read_position_and_length(self, len_raw, pos_raw):
+        duration_sec = None
+        if len_raw:
+            try:
+                val_us = float(len_raw.strip())
+                if val_us > 0:
+                    duration_sec = val_us / 1_000_000.0
+            except ValueError:
+                pass
+
+        pos_sec = None
+        pos_rc, pos_out = run_cmd(self._pctl("position"))
+        if pos_rc == 0 and pos_out:
+            try:
+                val_s = float(pos_out.strip())
+                if val_s >= 0:
+                    pos_sec = val_s
+            except ValueError:
+                pass
+        if pos_sec is None and pos_raw:
+            try:
+                val_us = float(pos_raw.strip())
+                if val_us >= 0:
+                    pos_sec = val_us / 1_000_000.0
+            except ValueError:
+                pass
+        return pos_sec, duration_sec
+
     def refresh_state(self):
         rc, meta_raw = run_cmd(
             [
                 "playerctl",
                 "metadata",
                 "--format",
-                "{{playerName}}\t{{status}}\t{{title}}\t{{artist}}\t{{album}}\t{{mpris:artUrl}}",
+                "{{playerInstance}}\t{{playerName}}\t{{status}}\t{{title}}\t{{artist}}\t{{album}}\t{{mpris:artUrl}}\t{{mpris:length}}\t{{position}}",
             ]
         )
 
@@ -762,10 +990,21 @@ class MediaPopover(Gtk.Window):
         has_player = rc == 0 and bool(meta_raw)
         if has_player:
             parts = meta_raw.split("\t")
-            while len(parts) < 6:
+            while len(parts) < 9:
                 parts.append("")
-            player, status, title, artist, album, art_url = parts[:6]
-            player_label = (player or "PLAYER").upper()
+            (
+                player_inst,
+                player,
+                status,
+                title,
+                artist,
+                album,
+                art_url,
+                len_raw,
+                pos_raw,
+            ) = parts[:9]
+            self._active_player = (player_inst or player or "").strip()
+            player_label = (player or player_inst or "PLAYER").upper()
             status_upper = (status or "STOPPED").upper()
             self.status_lbl.set_text(f"{player_label} · {status_upper}")
             if status == "Paused":
@@ -785,14 +1024,17 @@ class MediaPopover(Gtk.Window):
             for btn in (self.prev_btn, self.play_btn, self.next_btn):
                 btn.set_sensitive(True)
 
-            loop_rc, loop_out = run_cmd(["playerctl", "loop"])
+            loop_rc, loop_out = run_cmd(self._pctl("loop"))
             if loop_rc == 0 and loop_out in ("None", "Playlist", "Track"):
                 self._apply_loop_ui(loop_out, True)
             else:
                 self._apply_loop_ui("None", False)
 
+            pos_sec, duration_sec = self._read_position_and_length(len_raw, pos_raw)
+            self._update_seek_ui(True, pos_sec, duration_sec)
             self._load_art(art_url)
         else:
+            self._active_player = ""
             st_ctx.add_class("stopped")
             self.status_lbl.set_text("NO ACTIVE MEDIA")
             self.title_lbl.set_text("Nothing Playing")
@@ -802,6 +1044,7 @@ class MediaPopover(Gtk.Window):
             for btn in (self.prev_btn, self.play_btn, self.next_btn):
                 btn.set_sensitive(False)
             self._apply_loop_ui("None", False)
+            self._update_seek_ui(False, None, None)
             self._load_art("")
 
         src, pct, muted = self._read_volume(has_player)
