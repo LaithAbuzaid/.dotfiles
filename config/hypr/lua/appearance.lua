@@ -26,6 +26,14 @@ hl.config({
 
         shadow = {
             enabled = false,
+            color = c.shadow_color,
+        },
+    },
+
+    group = {
+        col = {
+            border_active = c.border_active_start,
+            border_inactive = c.border_inactive,
         },
     },
 

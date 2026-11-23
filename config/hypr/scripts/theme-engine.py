@@ -784,8 +784,92 @@ def has_cmd(name: str) -> bool:
     return shutil.which(name) is not None
 
 
-def hyprland_running() -> bool:
-    return bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")) and has_cmd("hyprctl")
+def get_hyprland_env() -> dict[str, str] | None:
+    """Return an environment dict containing a live HYPRLAND_INSTANCE_SIGNATURE, or None."""
+    if not has_cmd("hyprctl"):
+        return None
+    runtime_base = Path(
+        os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    ) / "hypr"
+    sig = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", "").strip()
+    if sig and (runtime_base / sig / ".socket.sock").is_socket():
+        return os.environ.copy()
+
+    if not runtime_base.is_dir():
+        return None
+
+    candidates: list[tuple[float, str]] = []
+    for entry in runtime_base.iterdir():
+        if entry.is_dir() and (entry / ".socket.sock").is_socket():
+            try:
+                candidates.append((entry.stat().st_mtime, entry.name))
+            except OSError:
+                continue
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    env = os.environ.copy()
+    env["HYPRLAND_INSTANCE_SIGNATURE"] = candidates[0][1]
+    return env
+
+
+def apply_hyprland_borders(palette: dict[str, Any], hypr_env: dict[str, str]) -> None:
+    """Push live window border and shadow colors via Hyprland Lua eval IPC."""
+    s_start = palette["border_active_start"].lstrip("#").lower()
+    s_end = palette["border_active_end"].lstrip("#").lower()
+    s_inact = palette["border_inactive"].lstrip("#").lower()
+    s_shadow = palette["shadow_color"].lstrip("#").lower()
+
+    lua_code = (
+        'hl.config({ general = { col = { '
+        f'active_border = {{ colors = {{ "rgba({s_start}ff)", "rgba({s_end}ff)" }}, angle = 45 }}, '
+        f'inactive_border = "rgba({s_inact}ff)" '
+        '} }, '
+        f'decoration = {{ shadow = {{ color = "rgba({s_shadow}ff)" }} }}, '
+        'group = { col = { '
+        f'border_active = "rgba({s_start}ff)", '
+        f'border_inactive = "rgba({s_inact}ff)" '
+        '} } })'
+    )
+    res = subprocess.run(
+        ["hyprctl", "eval", lua_code],
+        env=hypr_env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        timeout=1.5,
+        check=False,
+    )
+    if res.returncode == 0 and res.stdout.strip() == "ok":
+        return
+
+    # Legacy non-Lua Hyprland fallback
+    batch = (
+        f"keyword general:col.active_border rgba({s_start}ff) rgba({s_end}ff) 45deg ; "
+        f"keyword general:col.inactive_border rgba({s_inact}ff) ; "
+        f"keyword decoration:shadow:color rgba({s_shadow}ff) ; "
+        f"keyword group:col.border_active rgba({s_start}ff) ; "
+        f"keyword group:col.border_inactive rgba({s_inact}ff)"
+    )
+    fb = subprocess.run(
+        ["hyprctl", "--batch", batch],
+        env=hypr_env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        timeout=1.5,
+        check=False,
+    )
+    fb_lines = [ln.strip() for ln in fb.stdout.splitlines() if ln.strip()]
+    if fb.returncode == 0 and fb_lines and all(ln == "ok" for ln in fb_lines):
+        return
+
+    print(
+        f"Error: failed to update Hyprland borders live: "
+        f"eval=(rc={res.returncode}, out={res.stdout.strip()!r}, err={res.stderr.strip()!r}); "
+        f"batch=(rc={fb.returncode}, out={fb.stdout.strip()!r}, err={fb.stderr.strip()!r})",
+        file=sys.stderr,
+    )
 
 
 def get_hyprpaper_rss_kb() -> tuple[int | None, int]:
@@ -808,13 +892,18 @@ def get_hyprpaper_rss_kb() -> tuple[int | None, int]:
         return None, 0
 
 
-def apply_hyprpaper_ipc(wallpaper_path: Path) -> None:
-    if not hyprland_running():
+def apply_hyprpaper_ipc(
+    wallpaper_path: Path, hypr_env: dict[str, str] | None = None
+) -> None:
+    if hypr_env is None:
+        hypr_env = get_hyprland_env()
+    if hypr_env is None:
         return
     hp_pid, rss_kb = get_hyprpaper_rss_kb()
     if hp_pid is None:
         subprocess.Popen(
             ["hyprpaper"],
+            env=hypr_env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -846,6 +935,7 @@ def apply_hyprpaper_ipc(wallpaper_path: Path) -> None:
             time.sleep(0.005)
         subprocess.Popen(
             ["hyprpaper"],
+            env=hypr_env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -856,6 +946,7 @@ def apply_hyprpaper_ipc(wallpaper_path: Path) -> None:
     monitors: list[str] = []
     mon_res = subprocess.run(
         ["hyprctl", "monitors", "-j"],
+        env=hypr_env,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         text=True,
@@ -874,6 +965,7 @@ def apply_hyprpaper_ipc(wallpaper_path: Path) -> None:
     for mon in monitors:
         res = subprocess.run(
             ["hyprctl", "hyprpaper", "wallpaper", f"{mon},{wallpaper_path},cover"],
+            env=hypr_env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             check=False,
@@ -883,6 +975,7 @@ def apply_hyprpaper_ipc(wallpaper_path: Path) -> None:
     if not applied:
         subprocess.run(
             ["hyprctl", "hyprpaper", "wallpaper", f",{wallpaper_path},cover"],
+            env=hypr_env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             check=False,
@@ -904,20 +997,28 @@ def reload_live_desktop(
             )
         )
 
-    if hyprland_running():
-        s_start = palette["border_active_start"].lstrip("#").lower()
-        s_end = palette["border_active_end"].lstrip("#").lower()
-        s_inact = palette["border_inactive"].lstrip("#").lower()
-        s_shadow = palette["shadow_color"].lstrip("#").lower()
-        batch = (
-            f"keyword general:col.active_border rgba({s_start}ff) rgba({s_end}ff) 45deg ; "
-            f"keyword general:col.inactive_border rgba({s_inact}ff) ; "
-            f"keyword decoration:shadow:color rgba({s_shadow}ff)"
-        )
-        spawn(["hyprctl", "--batch", batch])
-
-        if update_wall:
-            apply_hyprpaper_ipc(wallpaper_path)
+    restart_targets: list[str] = []
+    if has_cmd("pgrep") and has_cmd("pkill"):
+        for proc_name in ("waybar", "swayosd-server"):
+            if not has_cmd(proc_name):
+                continue
+            is_running = (
+                subprocess.run(
+                    ["pgrep", "-x", proc_name],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                ).returncode
+                == 0
+            )
+            if is_running:
+                subprocess.run(
+                    ["pkill", "-TERM", "-x", proc_name],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                )
+                restart_targets.append(proc_name)
 
     if has_cmd("pkill"):
         spawn(["pkill", "-USR1", "-x", "kitty"])
@@ -960,60 +1061,43 @@ def reload_live_desktop(
             ]
         )
 
-    # Clean restart for Waybar (avoids Waybar 0.15 libwireplumber SIGUSR2 crash
-    # and refreshes both CSS and config.jsonc calendar colors) and SwayOSD.
-    restart_targets: list[str] = []
-    if has_cmd("pgrep") and has_cmd("pkill"):
-        for proc_name in ("waybar", "swayosd-server"):
-            if not has_cmd(proc_name):
-                continue
-            is_running = (
-                subprocess.run(
+    # Run Hyprland border eval & hyprpaper IPC while Waybar/SwayOSD/gsettings finish
+    hypr_env = get_hyprland_env()
+    if hypr_env is not None:
+        apply_hyprland_borders(palette, hypr_env)
+        if update_wall:
+            apply_hyprpaper_ipc(wallpaper_path, hypr_env)
+
+    # Wait for terminated Waybar/SwayOSD processes and relaunch cleanly
+    if restart_targets:
+        import time
+
+        deadline = time.monotonic() + 0.25
+        pending = list(restart_targets)
+        while pending and time.monotonic() < deadline:
+            still_alive: list[str] = []
+            for proc_name in pending:
+                chk = subprocess.run(
                     ["pgrep", "-x", proc_name],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     check=False,
-                ).returncode
-                == 0
-            )
-            if is_running:
-                subprocess.run(
-                    ["pkill", "-TERM", "-x", proc_name],
+                )
+                if chk.returncode == 0:
+                    still_alive.append(proc_name)
+            pending = still_alive
+            if pending:
+                time.sleep(0.005)
+
+        for proc_name in restart_targets:
+            if proc_name not in pending:
+                subprocess.Popen(
+                    [proc_name],
+                    stdin=subprocess.DEVNULL,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
-                    check=False,
+                    start_new_session=True,
                 )
-                restart_targets.append(proc_name)
-
-        if restart_targets:
-            import time
-
-            deadline = time.monotonic() + 0.25
-            pending = list(restart_targets)
-            while pending and time.monotonic() < deadline:
-                still_alive: list[str] = []
-                for proc_name in pending:
-                    chk = subprocess.run(
-                        ["pgrep", "-x", proc_name],
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                        check=False,
-                    )
-                    if chk.returncode == 0:
-                        still_alive.append(proc_name)
-                pending = still_alive
-                if pending:
-                    time.sleep(0.005)
-
-            for proc_name in restart_targets:
-                if proc_name not in pending:
-                    subprocess.Popen(
-                        [proc_name],
-                        stdin=subprocess.DEVNULL,
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                        start_new_session=True,
-                    )
 
     for proc in procs:
         try:
