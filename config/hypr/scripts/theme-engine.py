@@ -1025,7 +1025,8 @@ def reload_live_desktop(
         )
 
     restart_targets: list[str] = []
-    if has_cmd("pgrep") and has_cmd("pkill"):
+    has_wayland = bool(os.environ.get("WAYLAND_DISPLAY"))
+    if has_wayland and has_cmd("pgrep") and has_cmd("pkill"):
         for proc_name in ("waybar", "swayosd-server"):
             if not has_cmd(proc_name):
                 continue
@@ -1099,7 +1100,7 @@ def reload_live_desktop(
     if restart_targets:
         import time
 
-        deadline = time.monotonic() + 0.25
+        deadline = time.monotonic() + 1.5
         pending = list(restart_targets)
         while pending and time.monotonic() < deadline:
             still_alive: list[str] = []
@@ -1114,17 +1115,26 @@ def reload_live_desktop(
                     still_alive.append(proc_name)
             pending = still_alive
             if pending:
-                time.sleep(0.005)
+                time.sleep(0.01)
 
-        for proc_name in restart_targets:
-            if proc_name not in pending:
-                subprocess.Popen(
-                    [proc_name],
-                    stdin=subprocess.DEVNULL,
+        if pending:
+            for proc_name in pending:
+                subprocess.run(
+                    ["pkill", "-KILL", "-x", proc_name],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
-                    start_new_session=True,
+                    check=False,
                 )
+            time.sleep(0.05)
+
+        for proc_name in restart_targets:
+            subprocess.Popen(
+                [proc_name],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
 
     for proc in procs:
         try:
