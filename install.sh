@@ -11,6 +11,7 @@ REPO_DIR="$SCRIPT_DIR"
 MODE="all"
 SKIP_PACKAGES=0
 DRY_RUN=0
+PROFILE=""
 
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 USER_BACKUP_DIR="$HOME/.dotfiles-backup-$TIMESTAMP"
@@ -42,6 +43,7 @@ Options:
   --all            Install packages, user configs/themes, and system configs (default)
   --user-only      Deploy only user configs, themes, wallpapers, icons, and app styles (no sudo)
   --system-only    Deploy only system configs (/etc, SDDM theme) and enable systemd units (uses sudo)
+  --profile <name> Overlay machine-specific configs from hosts/<name>/ (e.g. desktop)
   --skip-packages  Skip pacman/AUR package and VSCodium extension installations
   --dry-run        Print planned actions without modifying any files or running privileged commands
   -h, --help       Show this help message
@@ -68,6 +70,17 @@ while [ $# -gt 0 ]; do
         --skip-packages)
             SKIP_PACKAGES=1
             ;;
+        --profile)
+            if [ $# -lt 2 ]; then
+                echo "Error: --profile requires a profile name (e.g. --profile desktop)" >&2
+                exit 1
+            fi
+            PROFILE="$2"
+            shift
+            ;;
+        --profile=*)
+            PROFILE="${1#--profile=}"
+            ;;
         --dry-run)
             DRY_RUN=1
             ;;
@@ -89,6 +102,28 @@ if [ "${EUID:-$(id -u)}" -eq 0 ]; then
     echo "Run as your regular user; the script elevates via sudo only for system steps." >&2
     exit 1
 fi
+
+if [ -n "$PROFILE" ] && [ ! -d "$REPO_DIR/hosts/$PROFILE" ]; then
+    echo "Error: Unknown profile '$PROFILE' (missing $REPO_DIR/hosts/$PROFILE)." >&2
+    if [ -d "$REPO_DIR/hosts" ]; then
+        echo "Available profiles: $(find "$REPO_DIR/hosts" -mindepth 1 -maxdepth 1 -type d -printf '%f ' 2>/dev/null || true)" >&2
+    fi
+    exit 1
+fi
+
+# Resolve a repo source path to hosts/<profile>/<rel> if an override exists.
+resolve_profile_source() {
+    local src="$1"
+    if [ -n "$PROFILE" ] && [[ "$src" == "$REPO_DIR/"* ]]; then
+        local rel="${src#"$REPO_DIR/"}"
+        local override="$REPO_DIR/hosts/$PROFILE/$rel"
+        if [ -f "$override" ]; then
+            printf '%s\n' "$override"
+            return 0
+        fi
+    fi
+    printf '%s\n' "$src"
+}
 
 run_cmd() {
     if [ "$DRY_RUN" -eq 1 ]; then
@@ -136,7 +171,8 @@ backup_system_target() {
 # Deploy a user file, substituting __HOME__ -> $HOME in text files.
 # Skips copy when destination already matches byte-for-byte.
 deploy_file() {
-    local src="$1"
+    local src
+    src="$(resolve_profile_source "$1")"
     local dst="$2"
     local mode="${3:-}"
     local rendered_tmp=""
@@ -206,7 +242,8 @@ deploy_tree() {
 }
 
 deploy_system_file() {
-    local src="$1"
+    local src
+    src="$(resolve_profile_source "$1")"
     local dst="$2"
     local mode="${3:-0644}"
 
@@ -487,11 +524,32 @@ apply_gsettings_and_flatpak() {
     fi
 }
 
+deploy_profile_extras() {
+    [ -n "$PROFILE" ] || return 0
+    local prof_cfg="$REPO_DIR/hosts/$PROFILE/config"
+    if [ -d "$prof_cfg" ]; then
+        local f rel dst
+        while IFS= read -r -d '' f; do
+            rel="${f#"$prof_cfg/"}"
+            if [ -f "$REPO_DIR/config/$rel" ]; then
+                continue
+            fi
+            case "$rel" in
+                zsh/.zshrc)        dst="$HOME/.zshrc" ;;
+                gtk-2.0/.gtkrc-2.0) dst="$HOME/.gtkrc-2.0" ;;
+                *)                 dst="$HOME/.config/$rel" ;;
+            esac
+            deploy_file "$f" "$dst"
+        done < <(find "$prof_cfg" -type f -print0 | sort -z)
+    fi
+}
+
 install_user_configs() {
     log_step "Phase 2: Deploying user configs, themes, wallpapers & icons"
 
     # Hyprland & Wayland stack
     deploy_tree "$REPO_DIR/config/hypr" "$HOME/.config/hypr"
+    deploy_profile_extras
     if [ "$DRY_RUN" -eq 0 ] && [ -d "$HOME/.config/hypr/scripts" ]; then
         chmod +x "$HOME/.config/hypr/scripts/"*.sh "$HOME/.config/hypr/scripts/"*.py 2>/dev/null || true
     fi
@@ -521,6 +579,9 @@ install_user_configs() {
     deploy_file "$REPO_DIR/config/mpd/mpd.conf" "$HOME/.config/mpd/mpd.conf"
     if [ "$DRY_RUN" -eq 0 ]; then
         mkdir -p "$HOME/.config/mpd/playlists"
+        if [ "$PROFILE" = "desktop" ]; then
+            mkdir -p "$HOME/.local/share/mpd/playlists" "$HOME/.local/state/mpd"
+        fi
     fi
 
     # Desktop apps
@@ -602,6 +663,10 @@ install_system_configs() {
     local f rel
     while IFS= read -r -d '' f; do
         rel="${f#"$REPO_DIR/system"}"
+        if [ "$PROFILE" = "desktop" ] && [ "$rel" = "/etc/tlp.d/99-laith-power.conf" ]; then
+            log_info "Skipping laptop TLP config for desktop profile: $rel"
+            continue
+        fi
         deploy_system_file "$f" "$rel" "0644"
     done < <(find "$REPO_DIR/system/etc" -type f -print0 | sort -z)
 
@@ -634,18 +699,25 @@ install_system_configs() {
 
     if [ "$DRY_RUN" -eq 1 ]; then
         log_dry "Would run: sudo sysctl --system && sudo systemctl daemon-reload"
-        log_dry "Would mask power-profiles-daemon (if installed) and enable sddm, tlp, systemd-oomd, fstrim.timer, paccache.timer, bluetooth"
+        if [ "$PROFILE" = "desktop" ]; then
+            log_dry "Would enable sddm, systemd-oomd, fstrim.timer, paccache.timer, bluetooth (skipping laptop tlp for desktop profile)"
+        else
+            log_dry "Would mask power-profiles-daemon (if installed) and enable sddm, tlp, systemd-oomd, fstrim.timer, paccache.timer, bluetooth"
+        fi
     else
         sudo sysctl --system >/dev/null 2>&1 || true
         sudo systemctl daemon-reload
 
-        if systemctl list-unit-files power-profiles-daemon.service >/dev/null 2>&1; then
+        if [ "$PROFILE" != "desktop" ] && systemctl list-unit-files power-profiles-daemon.service >/dev/null 2>&1; then
             sudo systemctl disable --now power-profiles-daemon.service >/dev/null 2>&1 || true
             sudo systemctl mask power-profiles-daemon.service >/dev/null 2>&1 || true
         fi
 
-        local unit
-        for unit in sddm.service tlp.service systemd-oomd.service fstrim.timer paccache.timer bluetooth.service; do
+        local unit units=(sddm.service systemd-oomd.service fstrim.timer paccache.timer bluetooth.service)
+        if [ "$PROFILE" != "desktop" ]; then
+            units+=(tlp.service)
+        fi
+        for unit in "${units[@]}"; do
             if systemctl list-unit-files "$unit" >/dev/null 2>&1; then
                 sudo systemctl enable "$unit" >/dev/null 2>&1 || log_warn "Could not enable $unit"
             else
@@ -659,7 +731,7 @@ install_system_configs() {
 # ------------------------------------------------------------------------------
 # Main Dispatch
 # ------------------------------------------------------------------------------
-log_info "Noir Obsidian & Blood Crimson restore starting (mode=$MODE, skip_packages=$SKIP_PACKAGES, dry_run=$DRY_RUN)"
+log_info "Noir Obsidian & Blood Crimson restore starting (mode=$MODE, profile=${PROFILE:-default}, skip_packages=$SKIP_PACKAGES, dry_run=$DRY_RUN)"
 
 case "$MODE" in
     all)

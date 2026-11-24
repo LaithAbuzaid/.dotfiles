@@ -51,9 +51,9 @@ All desktop chrome—Hyprland borders, Waybar, GTK3 Layer-Shell popovers (audio 
 
 ```text
 ~/dotfiles/
-├── install.sh              # Idempotent installer (--all, --user-only, --system-only, --skip-packages, --dry-run)
+├── install.sh              # Idempotent installer (--all, --user-only, --system-only, --profile <name>, --skip-packages, --dry-run)
 ├── README.md               # Restore instructions, keybinds, hardware & boot hook notes
-├── config/                 # User ~/.config targets (+ .gtkrc-2.0)
+├── config/                 # Default laptop ~/.config targets (+ .gtkrc-2.0)
 │   ├── hypr/               # hyprland.lua, lua/*.lua, themes/{palettes,templates,current}, scripts (theme-engine.py, popovers)
 │   ├── waybar/             # Top bar (28px, 1366x768) + custom audio/media GTK Layer Shell popovers
 │   ├── rofi/               # App launcher, theme picker, power menu, 3x3 wallpaper grid, cheatsheet
@@ -67,6 +67,8 @@ All desktop chrome—Hyprland borders, Waybar, GTK3 Layer-Shell popovers (audio 
 │   ├── firefox/            # Theme-only user.js + chrome/{hypr-colors,userChrome,userContent}.css (zero profile data)
 │   ├── obsidian/           # hypr-theme.css snippet only (zero vault notes)
 │   └── spicetify/          # NoirCrimson + marketplace dynamic snippet
+├── hosts/                  # Optional machine-specific profile overlays (--profile <name>)
+│   └── desktop/            # CachyOS + NVIDIA RTX 4060 dual-monitor 1080p@144Hz desktop overrides (Wayland env, VRR, flat mouse, gamemode.sh, 1080p Waybar/Rofi/Kitty)
 ├── local/                  # ~/.local/share & ~/.icons templates (NoirCrimson.colors, HyprActiveTheme.colors, dolphinui.rc, .desktop)
 ├── wallpapers/             # 6 curated wallpaper folders mapped 1:1 to themes
 ├── system/                 # /etc & /usr/share SDDM, TLP, ZRAM, journald, coredump, paccache configs + TARGETS.md
@@ -99,10 +101,27 @@ cd ~/dotfiles
 | `--all` *(default)* | Installs repo + AUR packages, user configs/themes/icons/extensions, system configs, SDDM theme, and enables services/timers |
 | `--user-only` | Deploys only user configs, wallpapers, icons/cursors, `gsettings`, Flatpak overrides, and app themes (no `sudo`, no package installs) |
 | `--system-only` | Deploys only `system/` files (`/etc`, SDDM Astronaut Noir Crimson theme) and enables systemd services/timers |
+| `--profile <name>` | Overlays host-specific config files from `hosts/<name>/` cleanly on top of the default laptop configs (e.g. `--profile desktop`) |
 | `--skip-packages` | Skips `pacman`, AUR helper, and VSCodium extension installs |
 | `--dry-run` | Previews every action without touching any files or running privileged commands |
 
 Existing files that differ from the repository are automatically backed up to `~/.dotfiles-backup-<timestamp>/` (and `/etc/dotfiles-backup-<timestamp>/` for system configs). Identical files are skipped idempotently.
+
+#### Desktop PC Profile (`--profile desktop`)
+
+The default repository files remain tuned for the laptop (`1366×768`, Intel iGPU, ELAN touchpad, TLP). For the desktop PC (**CachyOS + NVIDIA RTX 4060**, dual-monitor `DP-1 1920×1080@144Hz` + `HDMI-A-1 1366×768@60Hz`), apply the overlay from `hosts/desktop/`:
+
+```bash
+./install.sh --user-only --profile desktop
+```
+
+Or on a full restore (skips laptop-only `tlp.service` / `/etc/tlp.d/99-laith-power.conf`):
+
+```bash
+./install.sh --all --profile desktop
+```
+
+Includes NVIDIA Wayland environment variables (`LIBVA_DRIVER_NAME=nvidia`, `NVD_BACKEND=direct`, `xwayland.force_zero_scaling`), VRR / `direct_scanout` / tearing tuning, flat mouse acceleration, desktop `hypridle` (no screen-dim or auto-suspend), `Super + Shift + G` `gamemode.sh` toggle, workspaces `1–10` split across `DP-1` (`1–7`) and `HDMI-A-1` (`8–10`), `nvibrant` autostart, multi-monitor active-display popovers + headphone sink sorting, `1080p` Waybar/Rofi/Kitty sizing, and CachyOS Zsh / desktop MPD paths.
 
 ### 2. Post-Install Steps
 

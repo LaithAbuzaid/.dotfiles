@@ -88,7 +88,7 @@ for root, dirs, files in os.walk(repo_dir):
 
         top_dir = rel.split(os.sep, 1)[0]
         for lineno, line in enumerate(lines, start=1):
-            if top_dir in {"config", "local", "system"} and "/home/oj" in line:
+            if top_dir in {"config", "local", "system", "hosts"} and "/home/oj" in line:
                 failures.append(f"Hardcoded /home/oj in {rel}:{lineno}: {line.strip()}")
 
             if rel == "scripts/audit-secrets.sh":

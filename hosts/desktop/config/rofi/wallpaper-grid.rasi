@@ -1,0 +1,33 @@
+/* Visual Wallpaper Picker Grid (4x3 for 1920x1080) */
+
+@import "~/.config/rofi/noir-crimson.rasi"
+
+window {
+    width: 1120px;
+}
+
+listview {
+    columns:       4;
+    lines:         3;
+    flow:          horizontal;
+    fixed-height:  true;
+    fixed-columns: true;
+    spacing:       12px;
+}
+
+element {
+    orientation:   vertical;
+    padding:       8px;
+    spacing:       6px;
+    border-radius: 6px;
+}
+
+element-icon {
+    size:             220px;
+    horizontal-align: 0.5;
+}
+
+element-text {
+    horizontal-align: 0.5;
+    font:             "JetBrainsMono Nerd Font 10";
+}

@@ -1,0 +1,49 @@
+/* Keybind Cheat Sheet Overlay (Super + / or Super + F1) */
+
+@import "~/.config/rofi/noir-crimson.rasi"
+
+window {
+    width: 960px;
+}
+
+mainbox {
+    spacing:  10px;
+    children: [ inputbar, message, listview ];
+}
+
+message {
+    background-color: @bg2;
+    border:           1px solid;
+    border-color:     @oxblood;
+    border-radius:    6px;
+    padding:          6px 10px;
+}
+
+textbox {
+    text-color: @fg-dim;
+}
+
+listview {
+    lines:        18;
+    columns:      1;
+    fixed-height: true;
+    scrollbar:    true;
+    spacing:      3px;
+}
+
+scrollbar {
+    width:            4px;
+    border:           0px;
+    handle-width:     4px;
+    handle-color:     @crimson;
+    background-color: @bg2;
+    border-radius:    4px;
+}
+
+element {
+    padding: 5px 10px;
+}
+
+element-icon {
+    enabled: false;
+}
