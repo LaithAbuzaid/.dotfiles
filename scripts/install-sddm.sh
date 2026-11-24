@@ -9,7 +9,8 @@ REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 SRC_THEME_DIR="$REPO_DIR/sddm/hypr-sync"
 DEST_THEME_DIR="/usr/share/sddm/themes/hypr-sync"
 SYNC_DIR="/var/lib/sddm-theme-sync"
-DROPIN_FILE="/etc/sddm.conf.d/99-hypr-sync.conf"
+DROPIN_FILE="/etc/sddm.conf.d/zz-hypr-sync.conf"
+OLD_DROPIN_FILE="/etc/sddm.conf.d/99-hypr-sync.conf"
 BACKUP_DIR="/var/backups/hypr-sync"
 
 UNINSTALL=0
@@ -73,13 +74,18 @@ if [ -z "$TARGET_HOME" ] || [ ! -d "$TARGET_HOME" ]; then
 fi
 
 if [ "$UNINSTALL" -eq 1 ]; then
-    rm -f "$DROPIN_FILE"
+    rm -f "$DROPIN_FILE" "$OLD_DROPIN_FILE"
     rm -rf "$DEST_THEME_DIR" "$SYNC_DIR"
     if [ -d "$BACKUP_DIR" ]; then
-        latest_bak="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name '99-hypr-sync.conf.*' | sort | tail -n1 || true)"
+        latest_bak="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'zz-hypr-sync.conf.*' | sort | tail -n1 || true)"
         if [ -n "$latest_bak" ]; then
             install -D -m 0644 -o root -g root "$latest_bak" "$DROPIN_FILE"
             echo "Restored previous $DROPIN_FILE from $latest_bak"
+        fi
+        latest_sddm_bak="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'sddm.conf.*' | sort | tail -n1 || true)"
+        if [ -n "$latest_sddm_bak" ]; then
+            install -D -m 0644 -o root -g root "$latest_sddm_bak" /etc/sddm.conf
+            echo "Restored previous /etc/sddm.conf from $latest_sddm_bak"
         fi
     fi
     echo "Uninstalled hypr-sync SDDM theme cleanly."
@@ -133,17 +139,27 @@ fi
 rm -f "$DEST_THEME_DIR/theme.conf"
 ln -s "$SYNC_DIR/theme.conf" "$DEST_THEME_DIR/theme.conf"
 
-# 5. Back up existing 99-hypr-sync.conf (if any) and write SDDM drop-in
+# 5. Back up existing SDDM drop-in / /etc/sddm.conf conflicts and write zz-hypr-sync.conf
 install -d -m 0755 -o root -g root /etc/sddm.conf.d
+rm -f "$OLD_DROPIN_FILE"
 if [ -e "$DROPIN_FILE" ] || [ -L "$DROPIN_FILE" ]; then
     install -d -m 0755 -o root -g root "$BACKUP_DIR"
-    cp -a "$DROPIN_FILE" "$BACKUP_DIR/99-hypr-sync.conf.$(date +%Y%m%d-%H%M%S)"
+    cp -a "$DROPIN_FILE" "$BACKUP_DIR/zz-hypr-sync.conf.$(date +%Y%m%d-%H%M%S)"
 fi
 cat <<'EOF' > "$DROPIN_FILE"
+[General]
+InputMethod=
+
 [Theme]
 Current=hypr-sync
 EOF
 chmod 0644 "$DROPIN_FILE"
+
+if [ -f /etc/sddm.conf ] && grep -Eq '^[[:space:]]*(InputMethod=|Current=|GreeterEnvironment=.*qtvirtualkeyboard)' /etc/sddm.conf; then
+    install -d -m 0755 -o root -g root "$BACKUP_DIR"
+    cp -a /etc/sddm.conf "$BACKUP_DIR/sddm.conf.$(date +%Y%m%d-%H%M%S)"
+    sed -Ei 's/^([[:space:]]*(InputMethod=|Current=|GreeterEnvironment=.*qtvirtualkeyboard).*)/# disabled-by-hypr-sync: \1/' /etc/sddm.conf
+fi
 
 # 6. Populate /var/lib/sddm-theme-sync/ immediately from active user theme
 SWITCHER="$TARGET_HOME/.config/hypr/scripts/theme-switcher.sh"

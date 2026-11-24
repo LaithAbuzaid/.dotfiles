@@ -16,6 +16,8 @@ PID_FILE = os.path.join(RUNTIME_DIR, "empty-workspace-submap.pid")
 PASSIVE_LAYERS = {
     "hyprpaper",
     "waybar",
+    "main-bar",
+    "secondary-bar",
     "swayosd",
     "notifications",
     "mako",

@@ -23,6 +23,7 @@ hl.on("hyprland.start", function()
 
     hl.exec_cmd("hyprctl setcursor macOS 24")
     hl.exec_cmd(scripts .. "/theme-switcher.sh --restore")
+    hl.exec_cmd("sh -c 'command -v input-remapper-control >/dev/null 2>&1 && input-remapper-control --command stop-all && input-remapper-control --command autoload'")
     hl.exec_cmd(scripts .. "/empty-workspace-submap.py")
     hl.exec_cmd(scripts .. "/power-key-inhibit.sh")
 end)

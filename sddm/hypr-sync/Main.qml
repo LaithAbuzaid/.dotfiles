@@ -304,6 +304,7 @@ Item {
                             Layout.preferredHeight: Math.round(42 * root.uiScale)
                             echoMode: TextInput.Password
                             passwordCharacter: "●"
+                            inputMethodHints: Qt.ImhNoPredictiveText
                             placeholderText: "Enter passphrase..."
                             placeholderTextColor: Qt.rgba(root.textSecondary.r, root.textSecondary.g, root.textSecondary.b, 0.7)
                             color: root.textPrimary
