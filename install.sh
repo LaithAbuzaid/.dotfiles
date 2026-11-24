@@ -700,7 +700,7 @@ install_system_configs() {
     if [ "$DRY_RUN" -eq 1 ]; then
         log_dry "Would run: sudo sysctl --system && sudo systemctl daemon-reload"
         if [ "$PROFILE" = "desktop" ]; then
-            log_dry "Would enable sddm, systemd-oomd, fstrim.timer, paccache.timer, bluetooth (skipping laptop tlp for desktop profile)"
+            log_dry "Would enable sddm, systemd-oomd, fstrim.timer, paccache.timer, bluetooth, input-remapper (skipping laptop tlp for desktop profile)"
         else
             log_dry "Would mask power-profiles-daemon (if installed) and enable sddm, tlp, systemd-oomd, fstrim.timer, paccache.timer, bluetooth"
         fi
@@ -714,7 +714,9 @@ install_system_configs() {
         fi
 
         local unit units=(sddm.service systemd-oomd.service fstrim.timer paccache.timer bluetooth.service)
-        if [ "$PROFILE" != "desktop" ]; then
+        if [ "$PROFILE" = "desktop" ]; then
+            units+=(input-remapper.service)
+        else
             units+=(tlp.service)
         fi
         for unit in "${units[@]}"; do

@@ -87,8 +87,8 @@ hl.bind("SHIFT + Print",       hl.dsp.exec_cmd(scripts .. "/screenshot.sh full")
 hl.bind(mod .. " + CTRL + S",  hl.dsp.exec_cmd(scripts .. "/screenshot.sh annotate"), { submap_universal = true })
 
 -- Hardware Media & Volume (SwayOSD + playerctl)
-hl.bind("XF86AudioRaiseVolume",  hl.dsp.exec_cmd("swayosd-client --output-volume raise"),        { locked = true, repeating = true, submap_universal = true })
-hl.bind("XF86AudioLowerVolume",  hl.dsp.exec_cmd("swayosd-client --output-volume lower"),        { locked = true, repeating = true, submap_universal = true })
+hl.bind("XF86AudioRaiseVolume",  hl.dsp.exec_cmd("swayosd-client --output-volume +2"),           { locked = true, repeating = true, submap_universal = true })
+hl.bind("XF86AudioLowerVolume",  hl.dsp.exec_cmd("swayosd-client --output-volume -2"),           { locked = true, repeating = true, submap_universal = true })
 hl.bind("XF86AudioMute",         hl.dsp.exec_cmd("swayosd-client --output-volume mute-toggle"),  { locked = true, submap_universal = true })
 hl.bind("XF86AudioMicMute",      hl.dsp.exec_cmd("swayosd-client --input-volume mute-toggle"),   { locked = true, submap_universal = true })
 hl.bind("XF86AudioPlay",         hl.dsp.exec_cmd("playerctl play-pause"),                        { locked = true, submap_universal = true })
@@ -128,7 +128,8 @@ hl.bind("F12", hl.dsp.global("discord:discord-toggle-go-live-streaming"), { subm
 
 
 
--- AULA F75 Knob (KEY_F14=code:192, KEY_F15=code:193, KEY_F16=code:194)
-hl.bind("code:193", hl.dsp.exec_cmd("swayosd-client --output-volume raise"), { submap_universal = true, bypass = true, description = "Knob: Volume Up" })
-hl.bind("code:192", hl.dsp.exec_cmd("swayosd-client --output-volume lower"), { submap_universal = true, bypass = true, description = "Knob: Volume Down" })
-hl.bind("code:194", hl.dsp.exec_cmd("playerctl -p spotify play-pause || playerctl play-pause"), { submap_universal = true, bypass = true, description = "Knob: Play/Pause" })
+
+-- AULA F75 Knob (Spotify Only: KEY_F14=code:192, KEY_F15=code:193, KEY_F16=code:194)
+hl.bind("code:193", hl.dsp.exec_cmd("playerctl -p spotify volume 0.02+"), { submap_universal = true, bypass = true, description = "Spotify: Volume Up" })
+hl.bind("code:192", hl.dsp.exec_cmd("playerctl -p spotify volume 0.02-"), { submap_universal = true, bypass = true, description = "Spotify: Volume Down" })
+hl.bind("code:194", hl.dsp.exec_cmd("playerctl -p spotify play-pause"),   { submap_universal = true, bypass = true, description = "Spotify: Play/Pause" })

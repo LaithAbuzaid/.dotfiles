@@ -1,0 +1,39 @@
+[
+    {
+        "input_combination": [
+            {
+                "type": 1,
+                "code": 115,
+                "origin_hash": "c5fdac9e05d66245052573e315264bf3"
+            }
+        ],
+        "target_uinput": "keyboard",
+        "output_symbol": "KEY_F15",
+        "mapping_type": "key_macro"
+    },
+    {
+        "input_combination": [
+            {
+                "type": 1,
+                "code": 114,
+                "origin_hash": "c5fdac9e05d66245052573e315264bf3"
+            }
+        ],
+        "target_uinput": "keyboard",
+        "output_symbol": "KEY_F14",
+        "name": "",
+        "mapping_type": "key_macro"
+    },
+    {
+        "input_combination": [
+            {
+                "type": 1,
+                "code": 113,
+                "origin_hash": "c5fdac9e05d66245052573e315264bf3"
+            }
+        ],
+        "target_uinput": "keyboard",
+        "output_symbol": "KEY_F16",
+        "mapping_type": "key_macro"
+    }
+]

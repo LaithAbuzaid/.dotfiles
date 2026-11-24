@@ -26,7 +26,7 @@ read -r UTIL TEMP_INT MEM_USED MEM_TOTAL USED_GIB TOTAL_GIB CLS < <(
 [ -n "${UTIL:-}" ] || exit 0
 
 jq -cn \
-    --arg txt "󰢮 ${UTIL}% ${TEMP_INT}°C" \
+    --arg txt "󰢮 ${UTIL}% · ${TEMP_INT}°C" \
     --arg tip "RTX 4060 · Load: ${UTIL}% · Temp: ${TEMP_INT}°C"$'\n'"VRAM: ${MEM_USED} / ${MEM_TOTAL} MiB (${USED_GIB} / ${TOTAL_GIB} GiB)" \
     --arg cls "$CLS" \
     '{text: $txt, tooltip: $tip, class: $cls}'

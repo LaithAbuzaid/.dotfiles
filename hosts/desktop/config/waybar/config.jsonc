@@ -185,7 +185,7 @@
     "modules-right": [
       "custom/gamemode",
       "custom/gpu",
-      "cpu",
+      "group/cpu-temp",
       "memory",
       "pulseaudio#mic"
     ],
@@ -239,14 +239,32 @@
       "return-type": "json",
       "on-click": "kitty -e btop"
     },
-    "cpu": {
+    "group/cpu-temp": {
+      "orientation": "horizontal",
+      "modules": [
+        "cpu#secondary",
+        "temperature#secondary"
+      ]
+    },
+    "cpu#secondary": {
       "interval": 2,
-      "format": "󰻠 {usage}%",
+      "format": "󰻠 {usage}% ·",
       "tooltip": true,
       "states": {
         "warning": 80,
         "critical": 90
       },
+      "on-click": "kitty -e btop"
+    },
+    "temperature#secondary": {
+      "interval": 2,
+      "hwmon-path-abs": "/sys/devices/platform/coretemp.0/hwmon",
+      "input-filename": "temp1_input",
+      "critical-threshold": 82,
+      "format": "{temperatureC}°C",
+      "format-critical": "{temperatureC}°C",
+      "tooltip": true,
+      "tooltip-format": "CPU Package: {temperatureC}°C",
       "on-click": "kitty -e btop"
     },
     "memory": {

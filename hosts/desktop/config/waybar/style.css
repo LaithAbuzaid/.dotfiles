@@ -270,7 +270,7 @@ window#waybar.secondary-bar #custom-media.stopped {
 
 window#waybar.secondary-bar #custom-gamemode,
 window#waybar.secondary-bar #custom-gpu,
-window#waybar.secondary-bar #cpu,
+window#waybar.secondary-bar #cpu-temp,
 window#waybar.secondary-bar #memory,
 window#waybar.secondary-bar #pulseaudio.mic {
     font-size: 14px;
@@ -280,6 +280,21 @@ window#waybar.secondary-bar #pulseaudio.mic {
     color: @text_primary;
     border-radius: 6px;
     border: 1px solid @border_subtle;
+}
+
+window#waybar.secondary-bar #cpu.secondary,
+window#waybar.secondary-bar #temperature.secondary {
+    background-color: transparent;
+    border: none;
+    border-radius: 0;
+    margin: 0;
+    padding: 0;
+    font-size: 14px;
+    color: @text_primary;
+}
+
+window#waybar.secondary-bar #temperature.secondary {
+    padding-left: 5px;
 }
 
 window#waybar.secondary-bar #pulseaudio.mic {
@@ -295,25 +310,33 @@ window#waybar.secondary-bar #pulseaudio.mic.source-muted {
 }
 
 window#waybar.secondary-bar #custom-gpu:hover,
-window#waybar.secondary-bar #cpu:hover,
+window#waybar.secondary-bar #cpu-temp:hover,
 window#waybar.secondary-bar #memory:hover,
 window#waybar.secondary-bar #pulseaudio.mic:hover {
     border-color: @accent_primary;
 }
 
 window#waybar.secondary-bar #custom-gpu.warning,
-window#waybar.secondary-bar #cpu.warning,
 window#waybar.secondary-bar #memory.warning {
     color: @status_warn;
     border-color: @status_warn;
 }
 
 window#waybar.secondary-bar #custom-gpu.critical,
-window#waybar.secondary-bar #cpu.critical,
 window#waybar.secondary-bar #memory.critical {
     color: @status_err;
     background-color: @border_inactive;
     border-color: @status_err;
+}
+
+window#waybar.secondary-bar #cpu.secondary.warning {
+    color: @status_warn;
+}
+
+window#waybar.secondary-bar #cpu.secondary.critical,
+window#waybar.secondary-bar #temperature.secondary.critical {
+    color: @status_err;
+    font-weight: 700;
 }
 
 window#waybar.secondary-bar #custom-gamemode.active {
