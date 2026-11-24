@@ -3,10 +3,19 @@
 local mod = "SUPER"
 local scripts = (os.getenv("HOME") or "~") .. "/.config/hypr/scripts"
 
+local function launch_rofi(filter_char)
+    hl.dispatch(hl.dsp.submap("reset"))
+    if filter_char then
+        hl.exec_cmd("sh -c 'pgrep -x rofi >/dev/null || exec rofi -show drun -m -1 -filter " .. filter_char .. "'")
+    else
+        hl.exec_cmd("sh -c 'pkill -x rofi || exec rofi -show drun -m -1'")
+    end
+end
+
 -- Core Apps & Overlays
 hl.bind(mod .. " + Return",    hl.dsp.exec_cmd("kitty"),                                { submap_universal = true })
-hl.bind(mod .. " + Space",     hl.dsp.exec_cmd("rofi -show drun"),                       { submap_universal = true })
-hl.bind(mod .. " + D",         hl.dsp.exec_cmd("rofi -show drun"),                       { submap_universal = true })
+hl.bind(mod .. " + Space",     function() launch_rofi(nil) end,                         { submap_universal = true })
+hl.bind(mod .. " + D",         function() launch_rofi(nil) end,                         { submap_universal = true })
 hl.bind(mod .. " + B",         hl.dsp.exec_cmd("firefox"),                               { submap_universal = true })
 hl.bind(mod .. " + E",         hl.dsp.exec_cmd("XDG_MENU_PREFIX=plasma- dolphin"),       { submap_universal = true })
 hl.bind(mod .. " + code:61",   hl.dsp.exec_cmd(scripts .. "/keybinds-cheatsheet.sh"),    { submap_universal = true })
@@ -103,19 +112,16 @@ hl.define_submap("empty", function()
         local lo = letters:sub(i, i)
         local hi = lo:upper()
         hl.bind(lo, function()
-            hl.dispatch(hl.dsp.submap("reset"))
-            hl.exec_cmd("sh -c 'pgrep -x rofi >/dev/null || exec rofi -show drun -filter " .. lo .. "'")
+            launch_rofi(lo)
         end)
         hl.bind("SHIFT + " .. lo, function()
-            hl.dispatch(hl.dsp.submap("reset"))
-            hl.exec_cmd("sh -c 'pgrep -x rofi >/dev/null || exec rofi -show drun -filter " .. hi .. "'")
+            launch_rofi(hi)
         end)
     end
     for d = 0, 9 do
         local s = tostring(d)
         hl.bind(s, function()
-            hl.dispatch(hl.dsp.submap("reset"))
-            hl.exec_cmd("sh -c 'pgrep -x rofi >/dev/null || exec rofi -show drun -filter " .. s .. "'")
+            launch_rofi(s)
         end)
     end
 end)

@@ -7,7 +7,7 @@ configuration {
     display-window:      "󰖲";
     drun-display-format: "{name}";
     disable-history:     false;
-    steal-focus:         true;
+    m:                   "-1";
 }
 
 @theme "~/.config/rofi/noir-crimson.rasi"

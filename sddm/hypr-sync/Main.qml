@@ -101,6 +101,8 @@ Item {
             readonly property bool capsOn: (typeof keyboard !== "undefined" && keyboard) ? Boolean(keyboard.capsLock) : false
 
             function focusInput() {
+                if (typeof Qt !== "undefined" && Qt.inputMethod)
+                    Qt.inputMethod.hide();
                 if (passField)
                     passField.forceActiveFocus();
             }
@@ -449,6 +451,11 @@ Item {
                                         font.pixelSize: Math.round(9 * root.uiScale)
                                         font.weight: Font.Bold
                                     }
+                                }
+
+                                onActiveFocusChanged: {
+                                    if (typeof Qt !== "undefined" && Qt.inputMethod)
+                                        Qt.inputMethod.hide();
                                 }
 
                                 onTextChanged: {

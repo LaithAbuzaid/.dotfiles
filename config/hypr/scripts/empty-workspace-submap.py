@@ -24,6 +24,14 @@ PASSIVE_LAYERS = {
     "selection",
 }
 
+GLOBAL_BLOCKING_LAYERS = {
+    "rofi",
+    "launcher",
+    "hyprlock",
+    "logout_dialog",
+    "wlogout",
+}
+
 TRIGGER_EVENTS = {
     "workspace",
     "workspacev2",
@@ -36,6 +44,7 @@ TRIGGER_EVENTS = {
     "movewindow",
     "movewindowv2",
     "activespecial",
+    "activespecialv2",
     "openlayer",
     "closelayer",
     "configreloaded",
@@ -130,35 +139,48 @@ def hypr_json(sock_path, query):
 
 def workspace_is_truly_empty(sock_path):
     try:
+        monitors = hypr_json(sock_path, "j/monitors")
+        if not isinstance(monitors, list):
+            return False
+
+        focused_mon = None
+        for mon in monitors:
+            if mon.get("focused"):
+                focused_mon = mon
+                break
+        if focused_mon is None:
+            return False
+
+        sw = focused_mon.get("specialWorkspace") or {}
+        if sw.get("name") or sw.get("address") or int(sw.get("id") or 0) != 0:
+            return False
+
+        focused_mon_name = focused_mon.get("name") or ""
         aw = hypr_json(sock_path, "j/activeworkspace")
         if int(aw.get("windows", 1)) != 0:
             return False
-
-        win = hypr_json(sock_path, "j/activewindow")
-        if win.get("address"):
+        if aw.get("monitor") and focused_mon_name and aw.get("monitor") != focused_mon_name:
             return False
 
-        monitors = hypr_json(sock_path, "j/monitors")
-        if isinstance(monitors, list):
-            for mon in monitors:
-                if mon.get("focused"):
-                    sw = mon.get("specialWorkspace") or {}
-                    if int(sw.get("id", 0)) != 0:
-                        return False
-                    break
+        win = hypr_json(sock_path, "j/activewindow")
+        addr = str(win.get("address") or "").strip() if isinstance(win, dict) else ""
+        if addr and addr != "0x0":
+            return False
 
         layers = hypr_json(sock_path, "j/layers")
         if isinstance(layers, dict):
-            for mon_data in layers.values():
+            for mon_name, mon_data in layers.items():
                 levels = mon_data.get("levels") or {}
                 for lvl, items in levels.items():
-                    if lvl == "0":
-                        continue
-                    if not isinstance(items, list):
+                    if lvl == "0" or not isinstance(items, list):
                         continue
                     for layer in items:
                         ns = (layer.get("namespace") or "").strip().lower()
-                        if ns and ns not in PASSIVE_LAYERS:
+                        if not ns:
+                            continue
+                        if ns in GLOBAL_BLOCKING_LAYERS or ns.startswith("rofi"):
+                            return False
+                        if mon_name == focused_mon_name and ns not in PASSIVE_LAYERS:
                             return False
         return True
     except Exception:
@@ -224,6 +246,7 @@ def main():
                     if not chunk:
                         break
                     buf += chunk.decode("utf-8", errors="replace")
+                    needs_sync = False
                     while "\n" in buf:
                         line, buf = buf.split("\n", 1)
                         line = line.strip()
@@ -233,7 +256,9 @@ def main():
                         if ev == "submap":
                             continue
                         if ev in TRIGGER_EVENTS:
-                            sync_submap(sock_path)
+                            needs_sync = True
+                    if needs_sync:
+                        sync_submap(sock_path)
         except OSError:
             if not os.path.exists(sock2_path):
                 break

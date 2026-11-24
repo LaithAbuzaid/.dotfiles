@@ -205,10 +205,10 @@ done
 # and empty GreeterEnvironment/QT_IM_MODULE side-effects while still launching Wayland sessions.
 if [ -x /usr/bin/X ]; then
     DISPLAY_SERVER="x11"
-    GREETER_ENV=""
+    GREETER_ENV="QT_IM_MODULE=compose,QT_VIRTUALKEYBOARD_DESKTOP_DISABLE=1"
 else
     DISPLAY_SERVER="wayland"
-    GREETER_ENV="QT_WAYLAND_SHELL_INTEGRATION=layer-shell"
+    GREETER_ENV="QT_WAYLAND_SHELL_INTEGRATION=layer-shell,QT_IM_MODULE=compose,QT_VIRTUALKEYBOARD_DESKTOP_DISABLE=1"
 fi
 
 CURSOR_THEME=""
@@ -222,7 +222,7 @@ done
 {
     printf '[General]\n'
     printf 'DisplayServer=%s\n' "$DISPLAY_SERVER"
-    printf 'InputMethod=\n'
+    printf 'InputMethod=compose\n'
     printf 'GreeterEnvironment=%s\n' "$GREETER_ENV"
     printf 'Numlock=on\n'
     printf '\n'
