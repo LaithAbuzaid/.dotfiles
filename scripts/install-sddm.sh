@@ -112,7 +112,9 @@ command -v sddm-greeter-qt6 >/dev/null 2>&1 || missing_deps+=("sddm")
 [ -d /usr/lib/qt6/qml/QtQuick/Effects ] || [ -d /usr/lib64/qt6/qml/QtQuick/Effects ] || missing_deps+=("qt6-declarative")
 [ -d /usr/lib/qt6/qml/QtQuick/Controls ] || [ -d /usr/lib64/qt6/qml/QtQuick/Controls ] || missing_deps+=("qt6-declarative")
 if command -v fc-list >/dev/null 2>&1; then
-    fc-list : family 2>/dev/null | grep -qi "JetBrainsMono Nerd Font" || missing_deps+=("ttf-jetbrains-mono-nerd")
+    if [ -z "$(fc-list : family 2>/dev/null | grep -i "JetBrainsMono Nerd Font" || true)" ]; then
+        missing_deps+=("ttf-jetbrains-mono-nerd")
+    fi
 fi
 
 if [ "${#missing_deps[@]}" -gt 0 ]; then
