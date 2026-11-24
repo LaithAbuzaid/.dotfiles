@@ -12,6 +12,7 @@ SYNC_DIR="/var/lib/sddm-theme-sync"
 DROPIN_FILE="/etc/sddm.conf.d/zz-hypr-sync.conf"
 OLD_DROPIN_FILE="/etc/sddm.conf.d/99-hypr-sync.conf"
 BACKUP_DIR="/var/backups/hypr-sync"
+ORIG_BACKUP_DIR="$BACKUP_DIR/original"
 
 UNINSTALL=0
 TARGET_USER=""
@@ -20,11 +21,13 @@ usage() {
     cat <<'EOF'
 Usage: sudo ./scripts/install-sddm.sh [--uninstall] [USERNAME]
 
-Installs the dynamic Qt6 SDDM theme ("hypr-sync") and configures /var/lib/sddm-theme-sync/
-so theme-switcher.sh and wallpaper-set.sh sync colors & wallpapers with zero sudo.
+Installs the dynamic Qt6 SDDM theme ("hypr-sync"), archives conflicting legacy SDDM
+configs into /var/backups/hypr-sync/, writes /etc/sddm.conf.d/zz-hypr-sync.conf, and
+configures /var/lib/sddm-theme-sync/ so theme-switcher.sh and wallpaper-set.sh sync
+colors and downscaled wallpapers with zero sudo.
 
 Options:
-  --uninstall    Remove hypr-sync SDDM theme, drop-in, and sync directory cleanly
+  --uninstall    Remove hypr-sync SDDM theme, drop-in, and sync directory, and restore backups
   -h, --help     Show this help message
 EOF
 }
@@ -76,18 +79,29 @@ fi
 if [ "$UNINSTALL" -eq 1 ]; then
     rm -f "$DROPIN_FILE" "$OLD_DROPIN_FILE"
     rm -rf "$DEST_THEME_DIR" "$SYNC_DIR"
-    if [ -d "$BACKUP_DIR" ]; then
-        latest_bak="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'zz-hypr-sync.conf.*' | sort | tail -n1 || true)"
-        if [ -n "$latest_bak" ]; then
-            install -D -m 0644 -o root -g root "$latest_bak" "$DROPIN_FILE"
-            echo "Restored previous $DROPIN_FILE from $latest_bak"
+
+    restore_src=""
+    if [ -d "$ORIG_BACKUP_DIR" ]; then
+        restore_src="$ORIG_BACKUP_DIR"
+    elif [ -d "$BACKUP_DIR" ]; then
+        restore_src="$(find "$BACKUP_DIR" -maxdepth 1 -type d -name 'snapshot-*' | sort | tail -n1 || true)"
+    fi
+
+    if [ -n "$restore_src" ]; then
+        if [ -f "$restore_src/sddm.conf" ]; then
+            install -D -m 0644 -o root -g root "$restore_src/sddm.conf" /etc/sddm.conf
+            echo "Restored /etc/sddm.conf from $restore_src/sddm.conf"
         fi
-        latest_sddm_bak="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'sddm.conf.*' | sort | tail -n1 || true)"
-        if [ -n "$latest_sddm_bak" ]; then
-            install -D -m 0644 -o root -g root "$latest_sddm_bak" /etc/sddm.conf
-            echo "Restored previous /etc/sddm.conf from $latest_sddm_bak"
+        if [ -d "$restore_src/sddm.conf.d" ]; then
+            install -d -m 0755 -o root -g root /etc/sddm.conf.d
+            while IFS= read -r -d '' bak_conf; do
+                base_name="$(basename "$bak_conf")"
+                install -D -m 0644 -o root -g root "$bak_conf" "/etc/sddm.conf.d/$base_name"
+                echo "Restored /etc/sddm.conf.d/$base_name from $bak_conf"
+            done < <(find "$restore_src/sddm.conf.d" -maxdepth 1 -type f -name '*.conf' -print0)
         fi
     fi
+
     echo "Uninstalled hypr-sync SDDM theme cleanly."
     exit 0
 fi
@@ -102,7 +116,6 @@ if command -v fc-list >/dev/null 2>&1; then
 fi
 
 if [ "${#missing_deps[@]}" -gt 0 ]; then
-    # Deduplicate missing packages
     uniq_deps="$(printf '%s\n' "${missing_deps[@]}" | sort -u | tr '\n' ' ')"
     echo "Error: Missing Qt6 SDDM / font dependencies." >&2
     echo "Install them first with:" >&2
@@ -139,29 +152,89 @@ fi
 rm -f "$DEST_THEME_DIR/theme.conf"
 ln -s "$SYNC_DIR/theme.conf" "$DEST_THEME_DIR/theme.conf"
 
-# 5. Back up existing SDDM drop-in / /etc/sddm.conf conflicts and write zz-hypr-sync.conf
+# 5. Archive & purge legacy /etc/sddm.conf and conflicting /etc/sddm.conf.d/*.conf
 install -d -m 0755 -o root -g root /etc/sddm.conf.d
-rm -f "$OLD_DROPIN_FILE"
-if [ -e "$DROPIN_FILE" ] || [ -L "$DROPIN_FILE" ]; then
-    install -d -m 0755 -o root -g root "$BACKUP_DIR"
-    cp -a "$DROPIN_FILE" "$BACKUP_DIR/zz-hypr-sync.conf.$(date +%Y%m%d-%H%M%S)"
-fi
-cat <<'EOF' > "$DROPIN_FILE"
-[General]
-InputMethod=
 
-[Theme]
-Current=hypr-sync
-EOF
+legacy_dropins=()
+while IFS= read -r -d '' cfg; do
+    if [ "$(basename "$cfg")" != "zz-hypr-sync.conf" ]; then
+        legacy_dropins+=("$cfg")
+    fi
+done < <(find /etc/sddm.conf.d -maxdepth 1 \( -type f -o -type l \) -name '*.conf' -print0)
+
+has_legacy=0
+if [ -e /etc/sddm.conf ] || [ -L /etc/sddm.conf ] || [ "${#legacy_dropins[@]}" -gt 0 ]; then
+    has_legacy=1
+fi
+
+if [ ! -d "$ORIG_BACKUP_DIR" ]; then
+    install -d -m 0755 -o root -g root "$ORIG_BACKUP_DIR"
+    if [ -e /etc/sddm.conf ] || [ -L /etc/sddm.conf ]; then
+        cp -a /etc/sddm.conf "$ORIG_BACKUP_DIR/sddm.conf"
+    fi
+    if [ "${#legacy_dropins[@]}" -gt 0 ]; then
+        install -d -m 0755 -o root -g root "$ORIG_BACKUP_DIR/sddm.conf.d"
+        for cfg in "${legacy_dropins[@]}"; do
+            cp -a "$cfg" "$ORIG_BACKUP_DIR/sddm.conf.d/$(basename "$cfg")"
+        done
+    fi
+fi
+
+if [ "$has_legacy" -eq 1 ]; then
+    snap_dir="$BACKUP_DIR/snapshot-$(date +%Y%m%d-%H%M%S)"
+    install -d -m 0755 -o root -g root "$snap_dir"
+    if [ -e /etc/sddm.conf ] || [ -L /etc/sddm.conf ]; then
+        cp -a /etc/sddm.conf "$snap_dir/sddm.conf"
+    fi
+    if [ "${#legacy_dropins[@]}" -gt 0 ]; then
+        install -d -m 0755 -o root -g root "$snap_dir/sddm.conf.d"
+        for cfg in "${legacy_dropins[@]}"; do
+            cp -a "$cfg" "$snap_dir/sddm.conf.d/$(basename "$cfg")"
+        done
+    fi
+    echo "Archived legacy SDDM configs to $snap_dir"
+fi
+
+rm -f /etc/sddm.conf "$OLD_DROPIN_FILE"
+for cfg in "${legacy_dropins[@]}"; do
+    rm -f "$cfg"
+done
+
+# 6. Write ONE authoritative drop-in overriding /usr/lib/sddm/sddm.conf.d/*
+# Prefer X11 for SDDM greeter when Xorg is present to avoid kwin_wayland teardown hangs
+# and empty GreeterEnvironment/QT_IM_MODULE side-effects while still launching Wayland sessions.
+if [ -x /usr/bin/X ]; then
+    DISPLAY_SERVER="x11"
+    GREETER_ENV=""
+else
+    DISPLAY_SERVER="wayland"
+    GREETER_ENV="QT_WAYLAND_SHELL_INTEGRATION=layer-shell"
+fi
+
+CURSOR_THEME=""
+for candidate in macOS capitaine-cursors breeze_cursors Adwaita; do
+    if [ -d "/usr/share/icons/$candidate/cursors" ]; then
+        CURSOR_THEME="$candidate"
+        break
+    fi
+done
+
+{
+    printf '[General]\n'
+    printf 'DisplayServer=%s\n' "$DISPLAY_SERVER"
+    printf 'InputMethod=\n'
+    printf 'GreeterEnvironment=%s\n' "$GREETER_ENV"
+    printf 'Numlock=on\n'
+    printf '\n'
+    printf '[Theme]\n'
+    printf 'Current=hypr-sync\n'
+    if [ -n "$CURSOR_THEME" ]; then
+        printf 'CursorTheme=%s\n' "$CURSOR_THEME"
+    fi
+} > "$DROPIN_FILE"
 chmod 0644 "$DROPIN_FILE"
 
-if [ -f /etc/sddm.conf ] && grep -Eq '^[[:space:]]*(InputMethod=|Current=|GreeterEnvironment=.*qtvirtualkeyboard)' /etc/sddm.conf; then
-    install -d -m 0755 -o root -g root "$BACKUP_DIR"
-    cp -a /etc/sddm.conf "$BACKUP_DIR/sddm.conf.$(date +%Y%m%d-%H%M%S)"
-    sed -Ei 's/^([[:space:]]*(InputMethod=|Current=|GreeterEnvironment=.*qtvirtualkeyboard).*)/# disabled-by-hypr-sync: \1/' /etc/sddm.conf
-fi
-
-# 6. Populate /var/lib/sddm-theme-sync/ immediately from active user theme
+# 7. Populate /var/lib/sddm-theme-sync/ immediately from active user theme
 SWITCHER="$TARGET_HOME/.config/hypr/scripts/theme-switcher.sh"
 if [ -x "$SWITCHER" ]; then
     sudo -u "$TARGET_USER" env \
@@ -174,8 +247,11 @@ if [ -x "$SWITCHER" ]; then
 fi
 
 echo "Installed SDDM theme 'hypr-sync' for user '$TARGET_USER' (group '$SYNC_GRP')."
-echo "  Theme dir : $DEST_THEME_DIR"
-echo "  Sync dir  : $SYNC_DIR"
-echo "  Drop-in   : $DROPIN_FILE"
+echo "  Theme dir     : $DEST_THEME_DIR"
+echo "  Sync dir      : $SYNC_DIR"
+echo "  Drop-in       : $DROPIN_FILE (DisplayServer=$DISPLAY_SERVER${CURSOR_THEME:+, CursorTheme=$CURSOR_THEME})"
+if [ -d /usr/share/sddm/themes/silent ]; then
+    echo "Note: Unused legacy theme /usr/share/sddm/themes/silent is still present on disk (disabled in config)."
+fi
 echo "Preview test:"
 echo "  sddm-greeter-qt6 --test-mode --theme $DEST_THEME_DIR"

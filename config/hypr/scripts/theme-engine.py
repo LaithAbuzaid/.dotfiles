@@ -287,9 +287,8 @@ def build_tokens(palette: dict[str, Any], wallpaper_path: Path) -> dict[str, str
         tokens[f"{key}_rgb_semi"] = f"{r};{g};{b}"
 
     tokens["wallpaper_path"] = str(wallpaper_path)
-    ext = wallpaper_path.suffix.lower() or ".png"
-    tokens["sddm_background_filename"] = f"wallpaper{ext}"
-    tokens["sddm_sync_background"] = str(SDDM_SYNC_DIR / f"wallpaper{ext}")
+    tokens["sddm_background_filename"] = "wallpaper.jpg"
+    tokens["sddm_sync_background"] = str(SDDM_SYNC_DIR / "wallpaper.jpg")
     return tokens
 
 
@@ -1165,6 +1164,103 @@ def sync_spotify(spicetify_css: str, force: bool = False) -> None:
     subprocess.run([spicetify_bin, "apply"], check=False)
 
 
+def prepare_sddm_wallpaper(src: Path, dest_tmp: Path) -> bool:
+    """Downscale and encode SDDM background to <=1920x1080 JPEG without touching src."""
+    try:
+        from PIL import Image, ImageOps  # type: ignore
+
+        with Image.open(src) as raw_im:
+            im = ImageOps.exif_transpose(raw_im)
+            has_alpha = im.mode in ("RGBA", "LA") or (
+                im.mode == "P" and "transparency" in im.info
+            )
+            if has_alpha:
+                rgba = im.convert("RGBA")
+                bg = Image.new("RGB", rgba.size, (0, 0, 0))
+                bg.paste(rgba, mask=rgba.getchannel("A"))
+                im = bg
+            elif im.mode != "RGB":
+                im = im.convert("RGB")
+            im.thumbnail((1920, 1080), Image.Resampling.LANCZOS)
+            im.save(
+                dest_tmp,
+                format="JPEG",
+                quality=90,
+                optimize=True,
+                progressive=False,
+            )
+        if dest_tmp.is_file() and dest_tmp.stat().st_size > 0:
+            return True
+    except Exception:
+        pass
+
+    img_bin = shutil.which("magick") or shutil.which("convert")
+    if img_bin:
+        try:
+            res = subprocess.run(
+                [
+                    img_bin,
+                    str(src),
+                    "-auto-orient",
+                    "-resize",
+                    "1920x1080>",
+                    "-background",
+                    "black",
+                    "-alpha",
+                    "remove",
+                    "-alpha",
+                    "off",
+                    "-strip",
+                    "-quality",
+                    "90",
+                    f"jpg:{dest_tmp}",
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=15,
+                check=False,
+            )
+            if res.returncode == 0 and dest_tmp.is_file() and dest_tmp.stat().st_size > 0:
+                return True
+        except Exception:
+            pass
+
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if ffmpeg_bin:
+        try:
+            res = subprocess.run(
+                [
+                    ffmpeg_bin,
+                    "-y",
+                    "-v",
+                    "error",
+                    "-i",
+                    str(src),
+                    "-vf",
+                    "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease",
+                    "-frames:v",
+                    "1",
+                    "-q:v",
+                    "3",
+                    "-f",
+                    "image2",
+                    "-c:v",
+                    "mjpeg",
+                    str(dest_tmp),
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=15,
+                check=False,
+            )
+            if res.returncode == 0 and dest_tmp.is_file() and dest_tmp.stat().st_size > 0:
+                return True
+        except Exception:
+            pass
+
+    return False
+
+
 def sync_sddm(
     palette: dict[str, Any], sddm_conf: str, wallpaper_path: Path, explicit: bool = False
 ) -> None:
@@ -1176,22 +1272,26 @@ def sync_sddm(
             )
         return
 
-    ext = wallpaper_path.suffix.lower() or ".png"
-    bg_name = f"wallpaper{ext}"
-    bg_dest = SDDM_SYNC_DIR / bg_name
-    conf_dest = SDDM_SYNC_DIR / "theme.conf"
-
     fd, tmp_wall_name = tempfile.mkstemp(
         prefix=".wallpaper.", suffix=".tmp", dir=str(SDDM_SYNC_DIR)
     )
+    os.close(fd)
+    tmp_wall_path = Path(tmp_wall_name)
+
     try:
-        with os.fdopen(fd, "wb") as dst_fh, wallpaper_path.open("rb") as src_fh:
-            shutil.copyfileobj(src_fh, dst_fh)
-        os.chmod(tmp_wall_name, 0o644)
-        os.replace(tmp_wall_name, bg_dest)
+        if prepare_sddm_wallpaper(wallpaper_path, tmp_wall_path):
+            bg_name = "wallpaper.jpg"
+        else:
+            ext = wallpaper_path.suffix.lower() or ".png"
+            bg_name = f"wallpaper{ext}"
+            with wallpaper_path.open("rb") as src_fh, tmp_wall_path.open("wb") as dst_fh:
+                shutil.copyfileobj(src_fh, dst_fh)
+        bg_dest = SDDM_SYNC_DIR / bg_name
+        os.chmod(tmp_wall_path, 0o644)
+        os.replace(tmp_wall_path, bg_dest)
     except Exception:
         try:
-            os.unlink(tmp_wall_name)
+            tmp_wall_path.unlink()
         except OSError:
             pass
         raise
@@ -1203,7 +1303,15 @@ def sync_sddm(
             except OSError:
                 pass
 
-    atomic_write_text(conf_dest, sddm_conf, mode=0o644)
+    conf_dest = SDDM_SYNC_DIR / "theme.conf"
+    conf_text = re.sub(
+        r"^Background=.*$",
+        f"Background={bg_dest}",
+        sddm_conf,
+        count=1,
+        flags=re.MULTILINE,
+    )
+    atomic_write_text(conf_dest, conf_text, mode=0o644)
     if explicit:
         print(f"Synced SDDM theme ({palette['display_name']}) + background {bg_name}")
 

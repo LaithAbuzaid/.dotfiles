@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Effects
@@ -34,53 +35,16 @@ Item {
     readonly property string bgRaw: cfg("Background", "")
     readonly property string bgSource: bgRaw.length === 0 ? "" : (bgRaw.startsWith("/") ? ("file://" + encodeURI(bgRaw)) : Qt.resolvedUrl(bgRaw))
 
-    readonly property bool isPrimary: (typeof primaryScreen !== "undefined") ? primaryScreen : true
+    readonly property bool isPrimary: (typeof primaryScreen !== "undefined") ? Boolean(primaryScreen) : true
     readonly property real uiScale: Math.max(0.82, Math.min(1.12, root.height / 960.0))
 
-    property bool loginError: false
-    property string statusMessage: ""
-    property date currentTime: new Date()
-
-    function triggerLogin() {
-        var user = (userCombo.currentText && userCombo.currentText.length > 0)
-            ? userCombo.currentText
-            : (typeof userModel !== "undefined" && userModel && userModel.lastUser ? userModel.lastUser : "");
-        if (!user || passField.text.length === 0)
-            return;
-        loginError = false;
-        statusMessage = "";
-        sddm.login(user, passField.text, sessionBox.currentIndex);
-    }
-
-    Timer {
-        interval: 1000
-        running: true
-        repeat: true
-        onTriggered: root.currentTime = new Date()
-    }
-
-    Connections {
-        target: sddm
-        function onLoginFailed() {
-            root.loginError = true;
-            root.statusMessage = "Authentication failed";
-            passField.text = "";
-            passField.forceActiveFocus();
-            shakeAnim.restart();
-        }
-        function onLoginSucceeded() {
-            root.loginError = false;
-            root.statusMessage = "";
-        }
-    }
-
-    // Solid fallback base
+    // Solid fallback base (all screens)
     Rectangle {
         anchors.fill: parent
         color: root.bgBase
     }
 
-    // Full-bleed wallpaper + MultiEffect blur
+    // Full-bleed downscaled wallpaper + GPU-friendly MultiEffect blur (all screens)
     Image {
         id: bgImage
         anchors.fill: parent
@@ -88,6 +52,8 @@ Item {
         fillMode: Image.PreserveAspectCrop
         smooth: true
         asynchronous: true
+        cache: true
+        sourceSize: Qt.size(Math.max(1, Math.round(root.width)), Math.max(1, Math.round(root.height)))
         visible: false
     }
 
@@ -96,12 +62,13 @@ Item {
         source: bgImage
         visible: bgImage.status === Image.Ready
         blurEnabled: true
-        blurMax: 24
-        blur: 0.28
+        blurMax: 32
+        blur: 0.32
+        blurMultiplier: 0.5
         autoPaddingEnabled: false
     }
 
-    // Atmospheric obsidian vignette
+    // Atmospheric obsidian vignette (all screens)
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
@@ -111,403 +78,573 @@ Item {
         }
     }
 
-    // Primary screen UI overlay
-    Item {
-        id: uiOverlay
+    // Instantiate interactive login UI strictly on primaryScreen to prevent multi-monitor focus contention
+    Loader {
+        id: primaryLoader
         anchors.fill: parent
-        visible: root.isPrimary
+        active: root.isPrimary
+        sourceComponent: primaryUiComponent
+    }
 
-        // Top-Center Hero Clock & Date
-        ColumnLayout {
-            id: clockBlock
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.top: parent.top
-            anchors.topMargin: Math.max(28, root.height * 0.09)
-            spacing: 8 * root.uiScale
+    Component {
+        id: primaryUiComponent
 
-            Text {
-                Layout.alignment: Qt.AlignHCenter
-                text: Qt.formatTime(root.currentTime, "HH:mm")
-                color: root.textPrimary
-                font.family: root.fontFamily
-                font.pixelSize: Math.round(70 * root.uiScale)
-                font.weight: Font.Bold
-                renderType: Text.NativeRendering
-            }
-
-            Rectangle {
-                Layout.alignment: Qt.AlignHCenter
-                width: Math.round(48 * root.uiScale)
-                height: 2
-                radius: 1
-                color: root.accentPrimary
-            }
-
-            Text {
-                Layout.alignment: Qt.AlignHCenter
-                text: Qt.formatDate(root.currentTime, "ddd, d MMM")
-                color: root.textSecondary
-                font.family: root.fontFamily
-                font.pixelSize: Math.round(15 * root.uiScale)
-                font.weight: Font.Medium
-                font.letterSpacing: 0.8
-            }
-        }
-
-        // Centered Frosted Obsidian Glass Card
         Item {
-            id: cardHolder
-            anchors.centerIn: parent
-            anchors.verticalCenterOffset: Math.round(28 * root.uiScale)
-            width: Math.min(Math.round(390 * root.uiScale), root.width - 48)
-            height: cardRect.implicitHeight
+            id: uiOverlay
+            anchors.fill: parent
 
-            Rectangle {
-                id: cardRect
-                width: parent.width
-                implicitHeight: cardCol.implicitHeight + Math.round(44 * root.uiScale)
-                radius: 14
-                color: Qt.rgba(root.bgSurface.r, root.bgSurface.g, root.bgSurface.b, 0.84)
-                border.width: 1.5
-                border.color: root.loginError
-                    ? root.statusErr
-                    : (passField.activeFocus ? root.accentPrimary : root.borderInactive)
+            property bool loginError: false
+            property bool loggingIn: false
+            property string statusMessage: ""
+            property date currentTime: new Date()
+            property bool userSelectedSession: false
+            readonly property bool capsOn: (typeof keyboard !== "undefined" && keyboard) ? Boolean(keyboard.capsLock) : false
 
-                Behavior on border.color {
-                    ColorAnimation { duration: 150 }
+            function focusInput() {
+                if (passField)
+                    passField.forceActiveFocus();
+            }
+
+            function clearEntry() {
+                passField.text = "";
+                loginError = false;
+                statusMessage = "";
+                if (sessionBox.popup.visible)
+                    sessionBox.popup.close();
+                if (userCombo.popup.visible)
+                    userCombo.popup.close();
+                focusInput();
+            }
+
+            function applyInitialSession() {
+                if (userSelectedSession || sessionBox.count <= 0)
+                    return;
+
+                var lastIdx = (typeof sessionModel !== "undefined" && sessionModel && sessionModel.lastIndex !== undefined)
+                    ? Number(sessionModel.lastIndex)
+                    : -1;
+                if (lastIdx >= 0 && lastIdx < sessionBox.count) {
+                    sessionBox.currentIndex = lastIdx;
+                    return;
                 }
 
-                SequentialAnimation {
-                    id: shakeAnim
-                    NumberAnimation { target: cardRect; property: "x"; to: -10; duration: 45 }
-                    NumberAnimation { target: cardRect; property: "x"; to: 10; duration: 55 }
-                    NumberAnimation { target: cardRect; property: "x"; to: -6; duration: 45 }
-                    NumberAnimation { target: cardRect; property: "x"; to: 6; duration: 45 }
-                    NumberAnimation { target: cardRect; property: "x"; to: 0; duration: 40 }
+                var partialMatch = -1;
+                for (var i = 0; i < sessionBox.count; ++i) {
+                    var label = String(sessionBox.textAt(i) || "").trim().toLowerCase();
+                    if (label === "hyprland") {
+                        sessionBox.currentIndex = i;
+                        return;
+                    }
+                    if (partialMatch === -1 && label.indexOf("hyprland") !== -1)
+                        partialMatch = i;
+                }
+                sessionBox.currentIndex = (partialMatch >= 0) ? partialMatch : 0;
+            }
+
+            function triggerLogin() {
+                if (loggingIn)
+                    return;
+                var user = (userCombo.currentText && userCombo.currentText.length > 0)
+                    ? userCombo.currentText
+                    : (typeof userModel !== "undefined" && userModel && userModel.lastUser ? userModel.lastUser : "");
+                if (!user || passField.text.length === 0) {
+                    focusInput();
+                    return;
+                }
+                loggingIn = true;
+                loginError = false;
+                statusMessage = "";
+                sddm.login(user, passField.text, sessionBox.currentIndex);
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onPressed: {
+                    if (sessionBox.popup.visible)
+                        sessionBox.popup.close();
+                    if (userCombo.popup.visible)
+                        userCombo.popup.close();
+                    uiOverlay.focusInput();
+                }
+            }
+
+            Timer {
+                interval: 1000
+                running: true
+                repeat: true
+                onTriggered: uiOverlay.currentTime = new Date()
+            }
+
+            Connections {
+                target: (typeof sddm !== "undefined") ? sddm : null
+                enabled: target !== null
+                function onLoginFailed() {
+                    uiOverlay.loggingIn = false;
+                    uiOverlay.loginError = true;
+                    uiOverlay.statusMessage = "Authentication failed";
+                    passField.text = "";
+                    shakeAnim.restart();
+                    Qt.callLater(uiOverlay.focusInput);
+                }
+                function onLoginSucceeded() {
+                    uiOverlay.loggingIn = true;
+                    uiOverlay.loginError = false;
+                    uiOverlay.statusMessage = "";
+                }
+            }
+
+            Connections {
+                target: root.Window.window
+                enabled: target !== null
+                function onActiveChanged() {
+                    if (target && target.active && !sessionBox.popup.visible && !userCombo.popup.visible)
+                        Qt.callLater(uiOverlay.focusInput);
+                }
+            }
+
+            Component.onCompleted: {
+                applyInitialSession();
+                Qt.callLater(focusInput);
+            }
+
+            // Top-Center Hero Clock & Date
+            ColumnLayout {
+                id: clockBlock
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: parent.top
+                anchors.topMargin: Math.max(28, root.height * 0.09)
+                spacing: 8 * root.uiScale
+
+                Text {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: Qt.formatTime(uiOverlay.currentTime, "HH:mm")
+                    color: root.textPrimary
+                    font.family: root.fontFamily
+                    font.pixelSize: Math.round(70 * root.uiScale)
+                    font.weight: Font.Bold
+                    renderType: Text.NativeRendering
                 }
 
-                ColumnLayout {
-                    id: cardCol
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.leftMargin: Math.round(26 * root.uiScale)
-                    anchors.rightMargin: Math.round(26 * root.uiScale)
-                    spacing: Math.round(14 * root.uiScale)
+                Rectangle {
+                    Layout.alignment: Qt.AlignHCenter
+                    width: Math.round(48 * root.uiScale)
+                    height: 2
+                    radius: 1
+                    color: root.accentPrimary
+                }
 
-                    // Subtle theme badge
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: root.themeName.toUpperCase()
-                        color: root.textSecondary
-                        font.family: root.fontFamily
-                        font.pixelSize: Math.round(10 * root.uiScale)
-                        font.weight: Font.DemiBold
-                        font.letterSpacing: 1.4
-                        elide: Text.ElideRight
-                        Layout.maximumWidth: parent.width
+                Text {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: Qt.formatDate(uiOverlay.currentTime, "ddd, d MMM")
+                    color: root.textSecondary
+                    font.family: root.fontFamily
+                    font.pixelSize: Math.round(15 * root.uiScale)
+                    font.weight: Font.Medium
+                    font.letterSpacing: 0.8
+                }
+            }
+
+            // Centered Frosted Obsidian Glass Card
+            Item {
+                id: cardHolder
+                anchors.centerIn: parent
+                anchors.verticalCenterOffset: Math.round(28 * root.uiScale)
+                width: Math.min(Math.round(390 * root.uiScale), root.width - 48)
+                height: cardRect.implicitHeight
+
+                Rectangle {
+                    id: cardRect
+                    width: parent.width
+                    implicitHeight: cardCol.implicitHeight + Math.round(44 * root.uiScale)
+                    radius: 14
+                    color: Qt.rgba(root.bgSurface.r, root.bgSurface.g, root.bgSurface.b, 0.84)
+                    border.width: 1.5
+                    border.color: uiOverlay.loginError
+                        ? root.statusErr
+                        : (passField.activeFocus ? root.accentPrimary : root.borderInactive)
+
+                    Behavior on border.color {
+                        ColorAnimation { duration: 150 }
                     }
 
-                    // User display / selector (if >1 user)
-                    ComboBox {
-                        id: userCombo
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: Math.round(38 * root.uiScale)
-                        visible: (typeof userModel !== "undefined" && userModel && userModel.count > 1)
-                        model: (typeof userModel !== "undefined") ? userModel : null
-                        textRole: "name"
-                        currentIndex: (typeof userModel !== "undefined" && userModel && userModel.lastIndex >= 0) ? userModel.lastIndex : 0
-                        font.family: root.fontFamily
-                        font.pixelSize: Math.round(14 * root.uiScale)
+                    SequentialAnimation {
+                        id: shakeAnim
+                        NumberAnimation { target: cardRect; property: "x"; to: -10; duration: 45 }
+                        NumberAnimation { target: cardRect; property: "x"; to: 10; duration: 55 }
+                        NumberAnimation { target: cardRect; property: "x"; to: -6; duration: 45 }
+                        NumberAnimation { target: cardRect; property: "x"; to: 6; duration: 45 }
+                        NumberAnimation { target: cardRect; property: "x"; to: 0; duration: 40 }
+                    }
 
-                        background: Rectangle {
-                            radius: 8
-                            color: Qt.rgba(root.bgElevated.r, root.bgElevated.g, root.bgElevated.b, 0.92)
-                            border.width: 1
-                            border.color: userCombo.hovered || userCombo.popup.visible ? root.accentPrimary : root.borderInactive
-                        }
+                    ColumnLayout {
+                        id: cardCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.leftMargin: Math.round(26 * root.uiScale)
+                        anchors.rightMargin: Math.round(26 * root.uiScale)
+                        spacing: Math.round(14 * root.uiScale)
 
-                        contentItem: Text {
-                            leftPadding: 12
-                            rightPadding: 28
-                            text: userCombo.displayText
-                            color: root.textPrimary
-                            font: userCombo.font
-                            verticalAlignment: Text.AlignVCenter
-                            horizontalAlignment: Text.AlignHCenter
-                            elide: Text.ElideRight
-                        }
-
-                        indicator: Text {
-                            anchors.right: parent.right
-                            anchors.rightMargin: 12
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "▾"
+                        // Subtle theme badge
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: root.themeName.toUpperCase()
                             color: root.textSecondary
                             font.family: root.fontFamily
-                            font.pixelSize: Math.round(12 * root.uiScale)
+                            font.pixelSize: Math.round(10 * root.uiScale)
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 1.4
+                            elide: Text.ElideRight
+                            Layout.maximumWidth: parent.width
                         }
 
-                        popup: Popup {
-                            y: userCombo.height + 4
-                            width: userCombo.width
-                            padding: 4
+                        // User display / selector (if >1 user)
+                        ComboBox {
+                            id: userCombo
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: Math.round(38 * root.uiScale)
+                            visible: (typeof userModel !== "undefined" && userModel && userModel.count > 1)
+                            model: (typeof userModel !== "undefined") ? userModel : null
+                            textRole: "name"
+                            currentIndex: (typeof userModel !== "undefined" && userModel && userModel.lastIndex >= 0 && userModel.lastIndex < userModel.count) ? userModel.lastIndex : 0
+                            font.family: root.fontFamily
+                            font.pixelSize: Math.round(14 * root.uiScale)
+                            KeyNavigation.tab: passField
+                            KeyNavigation.backtab: sessionBox
+                            onActivated: Qt.callLater(uiOverlay.focusInput)
+
                             background: Rectangle {
                                 radius: 8
-                                color: root.bgSurface
+                                color: Qt.rgba(root.bgElevated.r, root.bgElevated.g, root.bgElevated.b, 0.92)
                                 border.width: 1
-                                border.color: root.accentPrimary
+                                border.color: userCombo.hovered || userCombo.popup.visible || userCombo.activeFocus ? root.accentPrimary : root.borderInactive
                             }
-                            contentItem: ListView {
-                                implicitHeight: contentHeight
-                                model: userCombo.popup.visible ? userCombo.delegateModel : null
-                                clip: true
+
+                            contentItem: Text {
+                                leftPadding: 12
+                                rightPadding: 28
+                                text: userCombo.displayText
+                                color: root.textPrimary
+                                font: userCombo.font
+                                verticalAlignment: Text.AlignVCenter
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                            }
+
+                            indicator: Text {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "▾"
+                                color: root.textSecondary
+                                font.family: root.fontFamily
+                                font.pixelSize: Math.round(12 * root.uiScale)
+                            }
+
+                            popup: Popup {
+                                y: userCombo.height + 4
+                                width: userCombo.width
+                                padding: 4
+                                onClosed: Qt.callLater(uiOverlay.focusInput)
+                                background: Rectangle {
+                                    radius: 8
+                                    color: root.bgSurface
+                                    border.width: 1
+                                    border.color: root.accentPrimary
+                                }
+                                contentItem: ListView {
+                                    implicitHeight: contentHeight
+                                    model: userCombo.popup.visible ? userCombo.delegateModel : null
+                                    clip: true
+                                }
+                            }
+
+                            delegate: ItemDelegate {
+                                width: userCombo.width - 8
+                                highlighted: userCombo.highlightedIndex === index
+                                contentItem: Text {
+                                    text: model.name
+                                    color: highlighted ? root.onAccent : root.textPrimary
+                                    font.family: root.fontFamily
+                                    font.pixelSize: Math.round(13 * root.uiScale)
+                                    verticalAlignment: Text.AlignVCenter
+                                    horizontalAlignment: Text.AlignHCenter
+                                }
+                                background: Rectangle {
+                                    radius: 6
+                                    color: highlighted ? root.accentPrimary : (hovered ? root.bgElevated : "transparent")
+                                }
                             }
                         }
 
-                        delegate: ItemDelegate {
-                            width: userCombo.width - 8
-                            highlighted: userCombo.highlightedIndex === index
-                            contentItem: Text {
-                                text: model.name
-                                color: highlighted ? root.onAccent : root.textPrimary
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            visible: !userCombo.visible
+                            text: (typeof userModel !== "undefined" && userModel && userModel.lastUser) ? userModel.lastUser : "user"
+                            color: root.textPrimary
+                            font.family: root.fontFamily
+                            font.pixelSize: Math.round(18 * root.uiScale)
+                            font.weight: Font.Bold
+                        }
+
+                        // Input row: Passphrase field + Caps Lock badge + accent submit button
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Math.round(8 * root.uiScale)
+
+                            TextField {
+                                id: passField
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: Math.round(42 * root.uiScale)
+                                echoMode: TextInput.Password
+                                passwordCharacter: "●"
+                                inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhSensitiveData
+                                placeholderText: "Enter passphrase..."
+                                placeholderTextColor: Qt.rgba(root.textSecondary.r, root.textSecondary.g, root.textSecondary.b, 0.7)
+                                color: root.textPrimary
+                                selectionColor: root.accentPrimary
+                                selectedTextColor: root.onAccent
                                 font.family: root.fontFamily
                                 font.pixelSize: Math.round(13 * root.uiScale)
-                                verticalAlignment: Text.AlignVCenter
-                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: TextInput.AlignVCenter
+                                leftPadding: 14
+                                rightPadding: uiOverlay.capsOn ? (capsBadge.width + 18) : 14
+                                focus: true
+                                activeFocusOnTab: true
+                                KeyNavigation.tab: loginBtn
+                                KeyNavigation.backtab: userCombo.visible ? userCombo : sessionBox
+
+                                background: Rectangle {
+                                    radius: 8
+                                    color: Qt.rgba(root.bgElevated.r, root.bgElevated.g, root.bgElevated.b, 0.94)
+                                    border.width: 1.5
+                                    border.color: uiOverlay.loginError
+                                        ? root.statusErr
+                                        : (passField.activeFocus ? root.accentPrimary : root.borderInactive)
+                                    Behavior on border.color {
+                                        ColorAnimation { duration: 120 }
+                                    }
+                                }
+
+                                Rectangle {
+                                    id: capsBadge
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 10
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    visible: uiOverlay.capsOn
+                                    width: capsLabel.implicitWidth + 10
+                                    height: Math.round(20 * root.uiScale)
+                                    radius: 4
+                                    color: Qt.rgba(root.accentPrimary.r, root.accentPrimary.g, root.accentPrimary.b, 0.22)
+                                    border.width: 1
+                                    border.color: root.accentBright
+
+                                    Text {
+                                        id: capsLabel
+                                        anchors.centerIn: parent
+                                        text: "CAPS"
+                                        color: root.accentBright
+                                        font.family: root.fontFamily
+                                        font.pixelSize: Math.round(9 * root.uiScale)
+                                        font.weight: Font.Bold
+                                    }
+                                }
+
+                                onTextChanged: {
+                                    if (uiOverlay.loginError && text.length > 0) {
+                                        uiOverlay.loginError = false;
+                                        uiOverlay.statusMessage = "";
+                                    }
+                                }
+
+                                Keys.onReturnPressed: uiOverlay.triggerLogin()
+                                Keys.onEnterPressed: uiOverlay.triggerLogin()
+                                Keys.onEscapePressed: uiOverlay.clearEntry()
+                                Component.onCompleted: Qt.callLater(uiOverlay.focusInput)
                             }
-                            background: Rectangle {
-                                radius: 6
-                                color: highlighted ? root.accentPrimary : (hovered ? root.bgElevated : "transparent")
+
+                            Button {
+                                id: loginBtn
+                                Layout.preferredWidth: Math.round(42 * root.uiScale)
+                                Layout.preferredHeight: Math.round(42 * root.uiScale)
+                                hoverEnabled: true
+                                opacity: uiOverlay.loggingIn ? 0.72 : 1.0
+                                KeyNavigation.tab: sessionBox
+                                KeyNavigation.backtab: passField
+                                onClicked: uiOverlay.triggerLogin()
+                                Keys.onReturnPressed: uiOverlay.triggerLogin()
+                                Keys.onEnterPressed: uiOverlay.triggerLogin()
+                                Keys.onEscapePressed: uiOverlay.clearEntry()
+
+                                background: Rectangle {
+                                    radius: 8
+                                    color: loginBtn.down
+                                        ? root.accentSecondary
+                                        : (loginBtn.hovered || loginBtn.activeFocus ? root.accentBright : root.accentPrimary)
+                                    Behavior on color {
+                                        ColorAnimation { duration: 120 }
+                                    }
+                                }
+
+                                contentItem: Text {
+                                    text: "→"
+                                    color: root.onAccent
+                                    font.family: root.fontFamily
+                                    font.pixelSize: Math.round(16 * root.uiScale)
+                                    font.weight: Font.Bold
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
                             }
                         }
-                    }
 
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        visible: !userCombo.visible
-                        text: (typeof userModel !== "undefined" && userModel && userModel.lastUser) ? userModel.lastUser : "user"
-                        color: root.textPrimary
-                        font.family: root.fontFamily
-                        font.pixelSize: Math.round(18 * root.uiScale)
-                        font.weight: Font.Bold
-                    }
-
-                    // Input row: Passphrase field + accent submit button
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: Math.round(8 * root.uiScale)
-
-                        TextField {
-                            id: passField
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: Math.round(42 * root.uiScale)
-                            echoMode: TextInput.Password
-                            passwordCharacter: "●"
-                            inputMethodHints: Qt.ImhNoPredictiveText
-                            placeholderText: "Enter passphrase..."
-                            placeholderTextColor: Qt.rgba(root.textSecondary.r, root.textSecondary.g, root.textSecondary.b, 0.7)
-                            color: root.textPrimary
-                            selectionColor: root.accentPrimary
-                            selectedTextColor: root.onAccent
+                        // Status / error line (Caps Lock has dedicated inline badge above)
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            visible: uiOverlay.statusMessage.length > 0
+                            text: uiOverlay.statusMessage
+                            color: root.statusErr
                             font.family: root.fontFamily
-                            font.pixelSize: Math.round(13 * root.uiScale)
-                            verticalAlignment: TextInput.AlignVCenter
-                            leftPadding: 14
-                            rightPadding: 14
-                            focus: true
-
-                            background: Rectangle {
-                                radius: 8
-                                color: Qt.rgba(root.bgElevated.r, root.bgElevated.g, root.bgElevated.b, 0.94)
-                                border.width: 1.5
-                                border.color: root.loginError
-                                    ? root.statusErr
-                                    : (passField.activeFocus ? root.accentPrimary : root.borderInactive)
-                                Behavior on border.color {
-                                    ColorAnimation { duration: 120 }
-                                }
-                            }
-
-                            onTextChanged: {
-                                if (root.loginError && text.length > 0) {
-                                    root.loginError = false;
-                                    root.statusMessage = "";
-                                }
-                            }
-
-                            Keys.onReturnPressed: root.triggerLogin()
-                            Keys.onEnterPressed: root.triggerLogin()
-                            Component.onCompleted: passField.forceActiveFocus()
+                            font.pixelSize: Math.round(11 * root.uiScale)
+                            font.weight: Font.Medium
                         }
-
-                        Button {
-                            id: loginBtn
-                            Layout.preferredWidth: Math.round(42 * root.uiScale)
-                            Layout.preferredHeight: Math.round(42 * root.uiScale)
-                            hoverEnabled: true
-                            onClicked: root.triggerLogin()
-
-                            background: Rectangle {
-                                radius: 8
-                                color: loginBtn.down
-                                    ? root.accentSecondary
-                                    : (loginBtn.hovered ? root.accentBright : root.accentPrimary)
-                                Behavior on color {
-                                    ColorAnimation { duration: 120 }
-                                }
-                            }
-
-                            contentItem: Text {
-                                text: "→"
-                                color: root.onAccent
-                                font.family: root.fontFamily
-                                font.pixelSize: Math.round(16 * root.uiScale)
-                                font.weight: Font.Bold
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                            }
-                        }
-                    }
-
-                    // Error / Caps Lock line
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        readonly property bool capsOn: (typeof keyboard !== "undefined" && keyboard) ? keyboard.capsLock : false
-                        visible: root.statusMessage.length > 0 || capsOn
-                        text: root.statusMessage.length > 0 ? root.statusMessage : "Caps Lock is active"
-                        color: root.statusMessage.length > 0 ? root.statusErr : root.accentBright
-                        font.family: root.fontFamily
-                        font.pixelSize: Math.round(11 * root.uiScale)
-                        font.weight: Font.Medium
                     }
                 }
             }
-        }
 
-        // Bottom-Left: Minimal Session Picker Pill
-        ComboBox {
-            id: sessionBox
-            anchors.left: parent.left
-            anchors.bottom: parent.bottom
-            anchors.leftMargin: Math.round(24 * root.uiScale)
-            anchors.bottomMargin: Math.round(20 * root.uiScale)
-            width: Math.round(220 * root.uiScale)
-            height: Math.round(36 * root.uiScale)
-            model: (typeof sessionModel !== "undefined") ? sessionModel : null
-            textRole: "name"
-            currentIndex: (typeof sessionModel !== "undefined" && sessionModel && sessionModel.lastIndex >= 0) ? sessionModel.lastIndex : 0
-            font.family: root.fontFamily
-            font.pixelSize: Math.round(12 * root.uiScale)
-            hoverEnabled: true
-
-            background: Rectangle {
-                radius: 8
-                color: Qt.rgba(root.bgSurface.r, root.bgSurface.g, root.bgSurface.b, 0.82)
-                border.width: 1
-                border.color: sessionBox.hovered || sessionBox.popup.visible ? root.accentPrimary : root.borderInactive
-                Behavior on border.color {
-                    ColorAnimation { duration: 120 }
-                }
-            }
-
-            contentItem: Text {
-                leftPadding: 12
-                rightPadding: 28
-                text: sessionBox.displayText.length > 0 ? sessionBox.displayText : "Hyprland"
-                color: root.textPrimary
-                font: sessionBox.font
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideRight
-            }
-
-            indicator: Text {
-                anchors.right: parent.right
-                anchors.rightMargin: 10
-                anchors.verticalCenter: parent.verticalCenter
-                text: "▴"
-                color: sessionBox.hovered ? root.accentBright : root.textSecondary
+            // Bottom-Left: Minimal Session Picker Pill
+            ComboBox {
+                id: sessionBox
+                anchors.left: parent.left
+                anchors.bottom: parent.bottom
+                anchors.leftMargin: Math.round(24 * root.uiScale)
+                anchors.bottomMargin: Math.round(20 * root.uiScale)
+                width: Math.round(220 * root.uiScale)
+                height: Math.round(36 * root.uiScale)
+                model: (typeof sessionModel !== "undefined") ? sessionModel : null
+                textRole: "name"
                 font.family: root.fontFamily
                 font.pixelSize: Math.round(12 * root.uiScale)
-            }
+                hoverEnabled: true
+                KeyNavigation.tab: userCombo.visible ? userCombo : passField
+                KeyNavigation.backtab: loginBtn
+                onCountChanged: uiOverlay.applyInitialSession()
+                onActivated: {
+                    uiOverlay.userSelectedSession = true;
+                    Qt.callLater(uiOverlay.focusInput);
+                }
 
-            popup: Popup {
-                y: -height - 6
-                width: sessionBox.width
-                padding: 4
                 background: Rectangle {
                     radius: 8
-                    color: root.bgSurface
-                    border.width: 1.5
-                    border.color: root.accentPrimary
+                    color: Qt.rgba(root.bgSurface.r, root.bgSurface.g, root.bgSurface.b, 0.82)
+                    border.width: 1
+                    border.color: sessionBox.hovered || sessionBox.popup.visible || sessionBox.activeFocus ? root.accentPrimary : root.borderInactive
+                    Behavior on border.color {
+                        ColorAnimation { duration: 120 }
+                    }
                 }
-                contentItem: ListView {
-                    implicitHeight: Math.min(contentHeight, 240)
-                    model: sessionBox.popup.visible ? sessionBox.delegateModel : null
-                    clip: true
-                }
-            }
 
-            delegate: ItemDelegate {
-                width: sessionBox.width - 8
-                highlighted: sessionBox.highlightedIndex === index
-                hoverEnabled: true
                 contentItem: Text {
-                    text: model.name
-                    color: highlighted ? root.onAccent : root.textPrimary
-                    font.family: root.fontFamily
-                    font.pixelSize: Math.round(12 * root.uiScale)
+                    leftPadding: 12
+                    rightPadding: 28
+                    text: sessionBox.displayText.length > 0 ? sessionBox.displayText : "Hyprland"
+                    color: root.textPrimary
+                    font: sessionBox.font
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideRight
                 }
-                background: Rectangle {
-                    radius: 6
-                    color: highlighted ? root.accentPrimary : (hovered ? root.bgElevated : "transparent")
+
+                indicator: Text {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "▴"
+                    color: sessionBox.hovered ? root.accentBright : root.textSecondary
+                    font.family: root.fontFamily
+                    font.pixelSize: Math.round(12 * root.uiScale)
                 }
-            }
-        }
 
-        // Bottom-Right: Power Actions
-        RowLayout {
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.rightMargin: Math.round(24 * root.uiScale)
-            anchors.bottomMargin: Math.round(20 * root.uiScale)
-            spacing: Math.round(8 * root.uiScale)
-
-            Repeater {
-                model: [
-                    { glyph: "󰤄", label: "Suspend", enabled: (typeof sddm !== "undefined" && sddm) ? sddm.canSuspend : true, fn: function() { sddm.suspend(); } },
-                    { glyph: "󰜉", label: "Reboot",  enabled: (typeof sddm !== "undefined" && sddm) ? sddm.canReboot : true,  fn: function() { sddm.reboot(); } },
-                    { glyph: "󰐥", label: "Power",   enabled: (typeof sddm !== "undefined" && sddm) ? sddm.canPowerOff : true, fn: function() { sddm.powerOff(); } }
-                ]
-
-                delegate: Button {
-                    visible: modelData.enabled
-                    hoverEnabled: true
-                    Layout.preferredHeight: Math.round(36 * root.uiScale)
-                    leftPadding: Math.round(12 * root.uiScale)
-                    rightPadding: Math.round(12 * root.uiScale)
-                    onClicked: modelData.fn()
-
+                popup: Popup {
+                    y: -height - 6
+                    width: sessionBox.width
+                    padding: 4
+                    onClosed: Qt.callLater(uiOverlay.focusInput)
                     background: Rectangle {
                         radius: 8
-                        color: Qt.rgba(root.bgSurface.r, root.bgSurface.g, root.bgSurface.b, 0.82)
-                        border.width: 1
-                        border.color: parent.hovered ? root.accentPrimary : root.borderInactive
-                        Behavior on border.color {
-                            ColorAnimation { duration: 120 }
-                        }
+                        color: root.bgSurface
+                        border.width: 1.5
+                        border.color: root.accentPrimary
                     }
+                    contentItem: ListView {
+                        implicitHeight: Math.min(contentHeight, 240)
+                        model: sessionBox.popup.visible ? sessionBox.delegateModel : null
+                        clip: true
+                    }
+                }
 
+                delegate: ItemDelegate {
+                    width: sessionBox.width - 8
+                    highlighted: sessionBox.highlightedIndex === index
+                    hoverEnabled: true
                     contentItem: Text {
-                        text: modelData.glyph + " " + modelData.label
-                        color: parent.hovered ? root.accentBright : root.textSecondary
+                        text: model.name
+                        color: highlighted ? root.onAccent : root.textPrimary
                         font.family: root.fontFamily
                         font.pixelSize: Math.round(12 * root.uiScale)
-                        font.weight: Font.Medium
-                        horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
+                    }
+                    background: Rectangle {
+                        radius: 6
+                        color: highlighted ? root.accentPrimary : (hovered ? root.bgElevated : "transparent")
+                    }
+                }
+            }
+
+            // Bottom-Right: Power Actions
+            RowLayout {
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.rightMargin: Math.round(24 * root.uiScale)
+                anchors.bottomMargin: Math.round(20 * root.uiScale)
+                spacing: Math.round(8 * root.uiScale)
+
+                Repeater {
+                    model: [
+                        { glyph: "󰤄", label: "Suspend", enabled: (typeof sddm !== "undefined" && sddm) ? sddm.canSuspend : true, fn: function() { sddm.suspend(); } },
+                        { glyph: "󰜉", label: "Reboot",  enabled: (typeof sddm !== "undefined" && sddm) ? sddm.canReboot : true,  fn: function() { sddm.reboot(); } },
+                        { glyph: "󰐥", label: "Power",   enabled: (typeof sddm !== "undefined" && sddm) ? sddm.canPowerOff : true, fn: function() { sddm.powerOff(); } }
+                    ]
+
+                    delegate: Button {
+                        visible: modelData.enabled
+                        hoverEnabled: true
+                        activeFocusOnTab: false
+                        Layout.preferredHeight: Math.round(36 * root.uiScale)
+                        leftPadding: Math.round(12 * root.uiScale)
+                        rightPadding: Math.round(12 * root.uiScale)
+                        onClicked: modelData.fn()
+
+                        background: Rectangle {
+                            radius: 8
+                            color: Qt.rgba(root.bgSurface.r, root.bgSurface.g, root.bgSurface.b, 0.82)
+                            border.width: 1
+                            border.color: parent.hovered ? root.accentPrimary : root.borderInactive
+                            Behavior on border.color {
+                                ColorAnimation { duration: 120 }
+                            }
+                        }
+
+                        contentItem: Text {
+                            text: modelData.glyph + " " + modelData.label
+                            color: parent.hovered ? root.accentBright : root.textSecondary
+                            font.family: root.fontFamily
+                            font.pixelSize: Math.round(12 * root.uiScale)
+                            font.weight: Font.Medium
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
                     }
                 }
             }
