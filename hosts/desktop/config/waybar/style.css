@@ -68,7 +68,7 @@ tooltip label {
 
 #workspaces button.urgent {
     color: @on_accent;
-    background-color: @accent_bright;
+    background-color: @status_err;
 }
 
 #workspaces button:hover {
@@ -151,15 +151,15 @@ tooltip label {
 
 #cpu.warning,
 #memory.warning {
-    color: @status_err;
-    border-color: @accent_muted;
+    color: @status_warn;
+    border-color: @status_warn;
 }
 
 #cpu.critical,
 #memory.critical {
     color: @status_err;
     background-color: @border_inactive;
-    border-color: @accent_primary;
+    border-color: @status_err;
 }
 
 #battery.charging,
@@ -169,18 +169,18 @@ tooltip label {
 
 #battery.warning:not(.charging) {
     color: @status_warn;
-    border-color: @accent_muted;
+    border-color: @status_warn;
 }
 
 #battery.critical:not(.charging) {
     color: @on_accent;
-    background-color: @accent_primary;
-    border-color: @accent_bright;
+    background-color: @status_err;
+    border-color: @status_err;
 }
 
 #custom-dnd.dnd {
     color: @status_err;
-    border-color: @accent_muted;
+    border-color: @status_err;
 }
 
 #tray {
@@ -207,4 +207,126 @@ tooltip label {
 #custom-power:hover {
     background-color: @accent_primary;
     color: @on_accent;
+}
+
+/* ==========================================================================
+   Secondary Gaming Dashboard Bar (HDMI-A-1, 1366x768, 34px)
+   ========================================================================== */
+
+window#waybar.secondary-bar {
+    background-color: @bg_surface;
+    color: @text_primary;
+    border-bottom: 1px solid @border_inactive;
+}
+
+window#waybar.secondary-bar #workspaces {
+    margin: 4px 8px 4px 8px;
+    padding: 0 3px;
+    background-color: @bg_elevated;
+    border-radius: 6px;
+    border: 1px solid @border_subtle;
+}
+
+window#waybar.secondary-bar #workspaces button {
+    font-size: 13px;
+    padding: 0 9px;
+    margin: 2px 2px;
+    border-radius: 4px;
+}
+
+window#waybar.secondary-bar #clock {
+    font-size: 15px;
+    font-weight: 700;
+    color: @text_primary;
+    padding: 0 14px;
+}
+
+window#waybar.secondary-bar #custom-media {
+    font-size: 14px;
+    padding: 0 12px;
+    margin: 4px 6px;
+    background-color: @bg_elevated;
+    color: @text_secondary;
+    border: 1px solid @border_inactive;
+    border-radius: 6px;
+}
+
+window#waybar.secondary-bar #custom-media.playing {
+    color: @text_primary;
+    border-color: @accent_muted;
+}
+
+window#waybar.secondary-bar #custom-media:not(.stopped):hover {
+    border-color: @accent_primary;
+    color: @text_primary;
+}
+
+window#waybar.secondary-bar #custom-media.stopped {
+    background: transparent;
+    border: none;
+    margin: 0;
+    padding: 0;
+}
+
+window#waybar.secondary-bar #custom-gamemode,
+window#waybar.secondary-bar #custom-gpu,
+window#waybar.secondary-bar #cpu,
+window#waybar.secondary-bar #memory,
+window#waybar.secondary-bar #pulseaudio.mic {
+    font-size: 14px;
+    padding: 0 10px;
+    margin: 4px 3px;
+    background-color: @bg_elevated;
+    color: @text_primary;
+    border-radius: 6px;
+    border: 1px solid @border_subtle;
+}
+
+window#waybar.secondary-bar #pulseaudio.mic {
+    color: @status_ok;
+    margin-right: 8px;
+}
+
+window#waybar.secondary-bar #pulseaudio.mic.source-muted {
+    color: @status_err;
+    background-color: @border_inactive;
+    border-color: @status_err;
+    font-weight: 700;
+}
+
+window#waybar.secondary-bar #custom-gpu:hover,
+window#waybar.secondary-bar #cpu:hover,
+window#waybar.secondary-bar #memory:hover,
+window#waybar.secondary-bar #pulseaudio.mic:hover {
+    border-color: @accent_primary;
+}
+
+window#waybar.secondary-bar #custom-gpu.warning,
+window#waybar.secondary-bar #cpu.warning,
+window#waybar.secondary-bar #memory.warning {
+    color: @status_warn;
+    border-color: @status_warn;
+}
+
+window#waybar.secondary-bar #custom-gpu.critical,
+window#waybar.secondary-bar #cpu.critical,
+window#waybar.secondary-bar #memory.critical {
+    color: @status_err;
+    background-color: @border_inactive;
+    border-color: @status_err;
+}
+
+window#waybar.secondary-bar #custom-gamemode.active {
+    background-color: @accent_primary;
+    color: @on_accent;
+    border-color: @accent_bright;
+    font-weight: 700;
+}
+
+window#waybar.secondary-bar #custom-gamemode.empty,
+window#waybar.secondary-bar #custom-gamemode.off {
+    background: transparent;
+    border: none;
+    margin: 0;
+    padding: 0;
 }

@@ -120,3 +120,15 @@ hl.define_submap("empty", function()
         end)
     end
 end)
+
+-- Discord Global Shortcuts
+hl.bind("F7",  hl.dsp.global("discord:discord-toggle-mute"),              { submap_universal = true, bypass = true, description = "Discord: Toggle Mute" })
+hl.bind("F8",  hl.dsp.global("discord:discord-toggle-deafen"),            { submap_universal = true, bypass = true, description = "Discord: Toggle Deafen" })
+hl.bind("F12", hl.dsp.global("discord:discord-toggle-go-live-streaming"), { submap_universal = true, bypass = true, description = "Discord: Toggle Screen Share" })
+
+
+
+-- AULA F75 Knob (KEY_F14=code:192, KEY_F15=code:193, KEY_F16=code:194)
+hl.bind("code:193", hl.dsp.exec_cmd("swayosd-client --output-volume raise"), { submap_universal = true, bypass = true, description = "Knob: Volume Up" })
+hl.bind("code:192", hl.dsp.exec_cmd("swayosd-client --output-volume lower"), { submap_universal = true, bypass = true, description = "Knob: Volume Down" })
+hl.bind("code:194", hl.dsp.exec_cmd("playerctl -p spotify play-pause || playerctl play-pause"), { submap_universal = true, bypass = true, description = "Knob: Play/Pause" })

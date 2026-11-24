@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+MAX_LEN="${1:-34}"
+if ! [[ "$MAX_LEN" =~ ^[0-9]+$ ]] || [ "$MAX_LEN" -lt 10 ]; then
+    MAX_LEN=34
+fi
+
 if ! command -v playerctl >/dev/null 2>&1; then
     printf '{"text":"","class":"stopped"}\n'
     exit 0
@@ -12,12 +17,13 @@ if [ "$STATUS" != "Playing" ] && [ "$STATUS" != "Paused" ]; then
     exit 0
 fi
 
-META="$(playerctl metadata --format '{{artist}} - {{title}}' 2>/dev/null || true)"
-META="${META# - }"
-[ -n "$META" ] || exit 0
+FULL_META="$(playerctl metadata --format '{{artist}} - {{title}}' 2>/dev/null || true)"
+FULL_META="${FULL_META# - }"
+[ -n "$FULL_META" ] || exit 0
 
-if [ "${#META}" -gt 34 ]; then
-    META="${META:0:33}…"
+META="$FULL_META"
+if [ "${#META}" -gt "$MAX_LEN" ]; then
+    META="${META:0:$((MAX_LEN - 1))}…"
 fi
 
 ICON="󰎈"
@@ -27,5 +33,5 @@ if [ "$STATUS" = "Paused" ]; then
     CLS="paused"
 fi
 
-jq -cn --arg txt "$ICON $META" --arg tip "$STATUS: $META" --arg cls "$CLS" \
+jq -cn --arg txt "$ICON $META" --arg tip "$STATUS: $FULL_META" --arg cls "$CLS" \
     '{text: $txt, tooltip: $tip, class: $cls}'

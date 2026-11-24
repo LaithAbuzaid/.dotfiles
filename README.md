@@ -41,7 +41,7 @@ All desktop chrome—Hyprland borders, Waybar, GTK3 Layer-Shell popovers (audio 
 # Opt-in Spicetify marketplace CSS sync (skips reload if Spotify is playing unless --force-spotify)
 ~/.config/hypr/scripts/theme-switcher.sh abyssal-void --with-spotify
 
-# Opt-in SDDM greeter accent & wallpaper sync (uses sudo)
+# Opt-in SDDM greeter accent & wallpaper sync (uses /var/lib/sddm-theme-sync with zero sudo when hypr-sync is installed)
 ~/.config/hypr/scripts/theme-switcher.sh nature-green --sync-sddm
 ```
 
@@ -52,7 +52,7 @@ All desktop chrome—Hyprland borders, Waybar, GTK3 Layer-Shell popovers (audio 
 ```text
 ~/dotfiles/
 ├── install.sh              # Idempotent installer (--all, --user-only, --system-only, --profile <name>, --skip-packages, --dry-run)
-├── README.md               # Restore instructions, keybinds, hardware & boot hook notes
+├── README.md               # Restore instructions, keybinds, SDDM setup, hardware & boot hook notes
 ├── config/                 # Default laptop ~/.config targets (+ .gtkrc-2.0)
 │   ├── hypr/               # hyprland.lua, lua/*.lua, themes/{palettes,templates,current}, scripts (theme-engine.py, popovers)
 │   ├── waybar/             # Top bar (28px, 1366x768) + custom audio/media GTK Layer Shell popovers
@@ -68,12 +68,14 @@ All desktop chrome—Hyprland borders, Waybar, GTK3 Layer-Shell popovers (audio 
 │   ├── obsidian/           # hypr-theme.css snippet only (zero vault notes)
 │   └── spicetify/          # NoirCrimson + marketplace dynamic snippet
 ├── hosts/                  # Optional machine-specific profile overlays (--profile <name>)
-│   └── desktop/            # CachyOS + NVIDIA RTX 4060 dual-monitor 1080p@144Hz desktop overrides (Wayland env, VRR, flat mouse, gamemode.sh, 1080p Waybar/Rofi/Kitty)
+│   └── desktop/            # CachyOS + NVIDIA RTX 4060 dual-monitor 1080p@144Hz desktop overrides (Wayland env, VRR, flat mouse, gamemode, dual-bar Waybar, 1080p Rofi/Kitty, Discord/AULA F75 binds)
+├── sddm/                   # Portable Qt6 SDDM themes
+│   └── hypr-sync/          # Pure Qt6/QML obsidian-glass SDDM theme (auto-synced with theme-switcher.sh & Super+W)
 ├── local/                  # ~/.local/share & ~/.icons templates (NoirCrimson.colors, HyprActiveTheme.colors, dolphinui.rc, .desktop)
 ├── wallpapers/             # 6 curated wallpaper folders mapped 1:1 to themes
 ├── system/                 # /etc & /usr/share SDDM, TLP, ZRAM, journald, coredump, paccache configs + TARGETS.md
 ├── packages/               # pkglist-repo.txt, pkglist-aur.txt, pkglist-rice-runtime.txt, vscodium-extensions.txt
-└── scripts/                # Pre-cached Papirus generator (generate-papirus-themes.sh), macOS cursor installer, secret/path auditor
+└── scripts/                # install-sddm.sh (Qt6 hypr-sync installer), generate-papirus-themes.sh, install-macos-cursor.sh, audit-secrets.sh
 ```
 
 ---
@@ -121,7 +123,22 @@ Or on a full restore (skips laptop-only `tlp.service` / `/etc/tlp.d/99-laith-pow
 ./install.sh --all --profile desktop
 ```
 
-Includes NVIDIA Wayland environment variables (`LIBVA_DRIVER_NAME=nvidia`, `NVD_BACKEND=direct`, `xwayland.force_zero_scaling`), VRR / `direct_scanout` / tearing tuning, flat mouse acceleration, desktop `hypridle` (no screen-dim or auto-suspend), `Super + Shift + G` `gamemode.sh` toggle, workspaces `1–10` split across `DP-1` (`1–7`) and `HDMI-A-1` (`8–10`), `nvibrant` autostart, multi-monitor active-display popovers + headphone sink sorting, `1080p` Waybar/Rofi/Kitty sizing, and CachyOS Zsh / desktop MPD paths.
+Includes NVIDIA Wayland environment variables (`LIBVA_DRIVER_NAME=nvidia`, `NVD_BACKEND=direct`, `xwayland.force_zero_scaling`), VRR / `direct_scanout` / tearing tuning, flat mouse acceleration, desktop `hypridle` (no screen-dim or auto-suspend), `Super + Shift + G` `gamemode.sh` toggle, workspaces `1–10` split across `DP-1` (`1–7`) and `HDMI-A-1` (`8–10`), `nvibrant` autostart, multi-monitor active-display popovers + headphone sink sorting, dual-bar Waybar (`main-bar` on `DP-1` + `34px` gaming telemetry `secondary-bar` on `HDMI-A-1` with GPU/CPU/RAM/mic/Game-Mode pills), `1080p` Rofi/Kitty sizing, Discord global shortcuts (`F7`/`F8`/`F12`) + AULA F75 rotary knob (`F14`–`F16`), and CachyOS Zsh / desktop MPD paths.
+
+#### Dynamic Qt6 SDDM Login Screen (`hypr-sync`)
+
+Both the desktop PC and laptop can install the lightweight pure-Qt6/QML SDDM theme (`sddm/hypr-sync/`) that automatically mirrors your last-selected theme palette and wallpaper with **zero `sudo`** on theme or wallpaper switches via `/var/lib/sddm-theme-sync/`:
+
+```bash
+# Install and activate hypr-sync (works on both CachyOS and Manjaro)
+sudo ~/dotfiles/scripts/install-sddm.sh "$USER"
+
+# Preview the greeter safely in windowed test mode
+sddm-greeter-qt6 --test-mode --theme /usr/share/sddm/themes/hypr-sync
+
+# Roll back cleanly if ever needed
+sudo ~/dotfiles/scripts/install-sddm.sh --uninstall "$USER"
+```
 
 ### 2. Post-Install Steps
 

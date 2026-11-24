@@ -1,0 +1,15 @@
+[General]
+ThemeName=Noir Obsidian & Crimson
+FontFamily=JetBrainsMono Nerd Font
+Background=
+BgBase=#090708
+BgSurface=#110C0E
+BgElevated=#1A1215
+BorderInactive=#3D0A0E
+AccentPrimary=#C81018
+AccentSecondary=#3D0A0E
+AccentBright=#F24455
+OnAccent=#EAE0E0
+TextPrimary=#EAE0E0
+TextSecondary=#A69295
+StatusErr=#F24455

@@ -100,6 +100,7 @@ TEMPLATE_OUTPUTS = {
     "obsidian-theme.css.tmpl": "obsidian-theme.css",
     "spicetify-theme.css.tmpl": "spicetify-theme.css",
     "sddm-theme.conf.tmpl": "sddm-theme.conf",
+    "colors.sh.tmpl": "colors.sh",
 }
 
 HEX_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
@@ -121,6 +122,7 @@ CURRENT_DIR = THEMES_DIR / "current"
 STATE_DIR = STATE_HOME / "hypr-theme"
 STATE_FILE = STATE_DIR / "state.json"
 LOCK_FILE = Path("/tmp/hypr-theme-switcher.lock")
+SDDM_SYNC_DIR = Path("/var/lib/sddm-theme-sync")
 
 
 def hex_to_rgb(value: str) -> tuple[int, int, int]:
@@ -286,7 +288,8 @@ def build_tokens(palette: dict[str, Any], wallpaper_path: Path) -> dict[str, str
 
     tokens["wallpaper_path"] = str(wallpaper_path)
     ext = wallpaper_path.suffix.lower() or ".png"
-    tokens["sddm_background_filename"] = f"hypr_active{ext}"
+    tokens["sddm_background_filename"] = f"wallpaper{ext}"
+    tokens["sddm_sync_background"] = str(SDDM_SYNC_DIR / f"wallpaper{ext}")
     return tokens
 
 
@@ -570,25 +573,32 @@ def update_waybar_calendar(waybar_cfg_path: Path, palette: dict[str, Any]) -> No
         data = json.loads(waybar_cfg_path.read_text(encoding="utf-8"))
     except Exception:
         return
-    clock = data.get("clock")
-    if not isinstance(clock, dict):
-        return
-    cal = clock.get("calendar")
-    if not isinstance(cal, dict):
-        return
-    fmt = cal.get("format")
-    if not isinstance(fmt, dict):
-        return
+    bars = data if isinstance(data, list) else ([data] if isinstance(data, dict) else [])
+    updated = False
+    for bar in bars:
+        if not isinstance(bar, dict):
+            continue
+        clock = bar.get("clock")
+        if not isinstance(clock, dict):
+            continue
+        cal = clock.get("calendar")
+        if not isinstance(cal, dict):
+            continue
+        fmt = cal.get("format")
+        if not isinstance(fmt, dict):
+            continue
 
-    fmt["months"] = f"<span color='{palette['text_primary']}'><b>{{}}</b></span>"
-    fmt["days"] = f"<span color='{palette['text_secondary']}'>{{}}</span>"
-    fmt["weeks"] = f"<span color='{palette['text_muted']}'>W{{}}</span>"
-    fmt["weekdays"] = f"<span color='{palette['accent_primary']}'><b>{{}}</b></span>"
-    fmt["today"] = f"<span color='{palette['accent_bright']}'><b><u>{{}}</u></b></span>"
-    atomic_write_json(waybar_cfg_path, data)
+        fmt["months"] = f"<span color='{palette['text_primary']}'><b>{{}}</b></span>"
+        fmt["days"] = f"<span color='{palette['text_secondary']}'>{{}}</span>"
+        fmt["weeks"] = f"<span color='{palette['text_muted']}'>W{{}}</span>"
+        fmt["weekdays"] = f"<span color='{palette['accent_primary']}'><b>{{}}</b></span>"
+        fmt["today"] = f"<span color='{palette['accent_bright']}'><b><u>{{}}</u></b></span>"
+        updated = True
+    if updated:
+        atomic_write_json(waybar_cfg_path, data)
 
 
-def update_vscodium(settings_path: Path, palette: dict[str, Any]) -> None:
+def update_vscode_settings(settings_path: Path, palette: dict[str, Any]) -> None:
     if not settings_path.is_file():
         return
     try:
@@ -598,6 +608,7 @@ def update_vscodium(settings_path: Path, palette: dict[str, Any]) -> None:
     if not isinstance(data, dict):
         return
 
+    data.setdefault("editor.fontFamily", "'JetBrainsMono Nerd Font', monospace")
     existing = data.get("workbench.colorCustomizations")
     if not isinstance(existing, dict):
         existing = {}
@@ -772,7 +783,12 @@ def apply_target_files(
     update_starship(CONFIG_HOME / "starship.toml", rendered["starship-palette.toml"])
     update_fastfetch(CONFIG_HOME / "fastfetch/config.jsonc", palette)
     update_waybar_calendar(CONFIG_HOME / "waybar/config.jsonc", palette)
-    update_vscodium(CONFIG_HOME / "VSCodium/User/settings.json", palette)
+    for editor_settings in (
+        CONFIG_HOME / "Code/User/settings.json",
+        CONFIG_HOME / "Code - OSS/User/settings.json",
+        CONFIG_HOME / "VSCodium/User/settings.json",
+    ):
+        update_vscode_settings(editor_settings, palette)
     sync_firefox_colors(rendered["firefox-colors.css"])
     sync_obsidian_snippets(rendered["obsidian-theme.css"])
 
@@ -892,6 +908,18 @@ def get_hyprpaper_rss_kb() -> tuple[int | None, int]:
         return None, 0
 
 
+def get_hyprpaper_rss_limit_kb() -> int:
+    """Use 600 MiB ceiling on >=16 GiB RAM desktops and 210 MiB on 8 GiB laptops."""
+    try:
+        for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
+            if line.startswith("MemTotal:"):
+                mem_kb = int(line.split()[1])
+                return 600 * 1024 if mem_kb >= 15 * 1024 * 1024 else 210 * 1024
+    except Exception:
+        pass
+    return 210 * 1024
+
+
 def apply_hyprpaper_ipc(
     wallpaper_path: Path, hypr_env: dict[str, str] | None = None
 ) -> None:
@@ -911,9 +939,9 @@ def apply_hyprpaper_ipc(
         )
         return
 
-    # Hyprpaper 0.8.4 caches decoded buffers in heap/Mesa across switches;
-    # recycle cleanly if RSS exceeds 210 MiB to protect 8 GB RAM / shared iGPU VRAM.
-    if rss_kb > 210 * 1024:
+    # Hyprpaper 0.8.x caches decoded buffers in heap/Mesa across switches;
+    # recycle cleanly when RSS exceeds the RAM-scaled threshold.
+    if rss_kb > get_hyprpaper_rss_limit_kb():
         import time
 
         subprocess.run(
@@ -1138,59 +1166,46 @@ def sync_spotify(spicetify_css: str, force: bool = False) -> None:
 
 
 def sync_sddm(
-    palette: dict[str, Any], sddm_conf: str, wallpaper_path: Path
+    palette: dict[str, Any], sddm_conf: str, wallpaper_path: Path, explicit: bool = False
 ) -> None:
-    theme_dir = Path("/usr/share/sddm/themes/sddm-astronaut-theme")
-    if not theme_dir.is_dir():
-        raise FileNotFoundError(f"SDDM theme directory not found: {theme_dir}")
+    if not (SDDM_SYNC_DIR.is_dir() and os.access(SDDM_SYNC_DIR, os.W_OK | os.X_OK)):
+        if explicit:
+            print(
+                f"SDDM sync skipped: {SDDM_SYNC_DIR} is missing or not writable "
+                "(run 'sudo ~/dotfiles/scripts/install-sddm.sh' once)."
+            )
+        return
 
     ext = wallpaper_path.suffix.lower() or ".png"
-    bg_name = f"hypr_active{ext}"
-    bg_dest = theme_dir / "Backgrounds" / bg_name
-    conf_dest = theme_dir / "Themes/hypr_active.conf"
-    meta_file = theme_dir / "metadata.desktop"
+    bg_name = f"wallpaper{ext}"
+    bg_dest = SDDM_SYNC_DIR / bg_name
+    conf_dest = SDDM_SYNC_DIR / "theme.conf"
 
-    with tempfile.NamedTemporaryFile(
-        mode="w", encoding="utf-8", delete=False
-    ) as tmp_conf:
-        tmp_conf.write(sddm_conf)
-        tmp_conf_path = tmp_conf.name
-
+    fd, tmp_wall_name = tempfile.mkstemp(
+        prefix=".wallpaper.", suffix=".tmp", dir=str(SDDM_SYNC_DIR)
+    )
     try:
-        subprocess.run(["sudo", "-v"], check=True)
-        subprocess.run(
-            ["sudo", "install", "-D", "-m", "0644", str(wallpaper_path), str(bg_dest)],
-            check=True,
-        )
-        subprocess.run(
-            ["sudo", "install", "-D", "-m", "0644", tmp_conf_path, str(conf_dest)],
-            check=True,
-        )
-        if meta_file.is_file():
-            meta_text = meta_file.read_text(encoding="utf-8")
-            updated_meta = re.sub(
-                r"^ConfigFile=.*$",
-                "ConfigFile=Themes/hypr_active.conf",
-                meta_text,
-                flags=re.MULTILINE,
-            )
-            with tempfile.NamedTemporaryFile(
-                mode="w", encoding="utf-8", delete=False
-            ) as tmp_meta:
-                tmp_meta.write(updated_meta)
-                tmp_meta_path = tmp_meta.name
-            try:
-                subprocess.run(
-                    ["sudo", "install", "-m", "0644", tmp_meta_path, str(meta_file)],
-                    check=True,
-                )
-            finally:
-                os.unlink(tmp_meta_path)
-    finally:
-        if os.path.exists(tmp_conf_path):
-            os.unlink(tmp_conf_path)
+        with os.fdopen(fd, "wb") as dst_fh, wallpaper_path.open("rb") as src_fh:
+            shutil.copyfileobj(src_fh, dst_fh)
+        os.chmod(tmp_wall_name, 0o644)
+        os.replace(tmp_wall_name, bg_dest)
+    except Exception:
+        try:
+            os.unlink(tmp_wall_name)
+        except OSError:
+            pass
+        raise
 
-    print(f"Synced SDDM theme ({palette['display_name']}) + background {bg_name}")
+    for stale in SDDM_SYNC_DIR.glob("wallpaper.*"):
+        if stale.name != bg_name and stale.is_file():
+            try:
+                stale.unlink()
+            except OSError:
+                pass
+
+    atomic_write_text(conf_dest, sddm_conf, mode=0o644)
+    if explicit:
+        print(f"Synced SDDM theme ({palette['display_name']}) + background {bg_name}")
 
 
 def send_theme_notification(palette: dict[str, Any], wallpaper_path: Path) -> None:
@@ -1229,6 +1244,7 @@ def handle_set_wallpaper(wall_arg: str, notify: bool) -> int:
     write_hyprpaper_conf(wall_path)
     save_state(state)
     apply_hyprpaper_ipc(wall_path)
+    sync_sddm(palette, rendered["sddm-theme.conf"], wall_path, explicit=False)
 
     if notify and has_cmd("notify-send"):
         subprocess.Popen(
@@ -1290,7 +1306,7 @@ def main() -> int:
     parser.add_argument(
         "--sync-sddm",
         action="store_true",
-        help="Sync SDDM Astronaut theme accent & wallpaper via sudo",
+        help="Sync SDDM hypr-sync theme & wallpaper via /var/lib/sddm-theme-sync (automatic when installed)",
     )
     parser.add_argument(
         "--notify",
@@ -1395,8 +1411,12 @@ def main() -> int:
             reload_live_desktop(palette, wallpaper_path, update_wall=update_wall)
             if args.with_spotify:
                 sync_spotify(rendered["spicetify-theme.css"], force=args.force_spotify)
-            if args.sync_sddm:
-                sync_sddm(palette, rendered["sddm-theme.conf"], wallpaper_path)
+            sync_sddm(
+                palette,
+                rendered["sddm-theme.conf"],
+                wallpaper_path,
+                explicit=args.sync_sddm,
+            )
             if args.notify:
                 send_theme_notification(palette, wallpaper_path)
 

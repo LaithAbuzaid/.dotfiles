@@ -4,7 +4,7 @@ set -euo pipefail
 
 RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}"
 STATE_FILE="$RUNTIME_DIR/hypr-gamemode.state"
-PALETTE_JSON="$HOME/.config/hypr/themes/current/palette.json"
+PALETTE_SH="$HOME/.config/hypr/themes/current/colors.sh"
 
 is_gamemode_on() {
     if command -v hyprctl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
@@ -44,6 +44,7 @@ apply_gamemode_on() {
     fi
 
     printf '1\n' > "$STATE_FILE"
+    pkill -RTMIN+9 waybar >/dev/null 2>&1 || true
     if command -v notify-send >/dev/null 2>&1; then
         notify-send -a "Game Mode" -u low "Game Mode ON" "Animations, blur, shadows, rounding & gaps disabled"
     fi
@@ -51,22 +52,13 @@ apply_gamemode_on() {
 
 apply_gamemode_off() {
     local s_start="c81018" s_end="6b0f16" s_inact="3d0a0e" s_shadow="090708"
-    if [ -f "$PALETTE_JSON" ] && command -v python3 >/dev/null 2>&1; then
-        read -r s_start s_end s_inact s_shadow < <(
-            python3 - "$PALETTE_JSON" <<'PY'
-import json, sys
-try:
-    p = json.load(open(sys.argv[1], encoding="utf-8"))
-    print(
-        p.get("border_active_start", "#C81018").lstrip("#").lower(),
-        p.get("border_active_end", "#6B0F16").lstrip("#").lower(),
-        p.get("border_inactive", "#3D0A0E").lstrip("#").lower(),
-        p.get("shadow_color", "#090708").lstrip("#").lower(),
-    )
-except Exception:
-    print("c81018 6b0f16 3d0a0e 090708")
-PY
-        )
+    if [ -r "$PALETTE_SH" ]; then
+        # shellcheck source=/dev/null
+        . "$PALETTE_SH"
+        s_start="${THEME_BORDER_ACTIVE_START_BARE_L:-$s_start}"
+        s_end="${THEME_BORDER_ACTIVE_END_BARE_L:-$s_end}"
+        s_inact="${THEME_BORDER_INACTIVE_BARE_L:-$s_inact}"
+        s_shadow="${THEME_SHADOW_COLOR_BARE_L:-$s_shadow}"
     fi
 
     local batch_out
@@ -86,6 +78,7 @@ PY
     fi
 
     rm -f "$STATE_FILE"
+    pkill -RTMIN+9 waybar >/dev/null 2>&1 || true
     if command -v notify-send >/dev/null 2>&1; then
         notify-send -a "Game Mode" -u low "Game Mode OFF" "Restored active theme visuals & borders"
     fi
