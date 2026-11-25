@@ -4,6 +4,7 @@ set -euo pipefail
 
 export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 export XDG_STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
+export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
 export PATH="$HOME/.spicetify:$HOME/.local/bin:${PATH:-/usr/local/bin:/usr/bin:/bin}"
 
 NO_RESTART=0
@@ -14,9 +15,9 @@ usage() {
 Usage: spicetify-sync.sh [--no-restart] [--repair]
 
 Applies the active hypr-sync Spicetify theme cleanly using flock coalescing,
-restarts Spotify only if it is already running (unless --no-restart is set),
-and automatically falls back to `backup apply` / `restore backup apply` if
-a Spotify or Spicetify update broke the patched state.
+gracefully restarts Spotify via Hyprland Lua exec_cmd if it was already running
+(unless --no-restart is set), and automatically falls back to `backup apply` /
+`restore backup apply` if a Spotify/Spicetify update broke the patched state.
 
 Options:
   --no-restart   Apply theme without restarting a running Spotify window
@@ -85,14 +86,16 @@ log() {
 }
 
 run_spicetify() {
-    local out rc line
+    local out rc line clean_line
     set +e
     out="$("$SPICETIFY_BIN" "$@" 2>&1)"
     rc=$?
     set -e
     if [ -n "$out" ]; then
         while IFS= read -r line; do
-            [ -n "$line" ] && log "spicetify: $line"
+            clean_line="${line##*$'\r'}"
+            clean_line="${clean_line%"${clean_line##*[![:space:]]}"}"
+            [ -n "$clean_line" ] && log "spicetify: $clean_line"
         done <<< "$out"
     fi
     return "$rc"
@@ -120,6 +123,121 @@ has_valid_backup() {
     [ -s "$XDG_STATE_HOME/spicetify/Backup/xpui.spa" ] || [ -s "$SPICE_CFG_DIR/Backup/xpui.spa" ]
 }
 
+resolve_hypr_sig() {
+    local runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+    local hypr_base="$runtime_dir/hypr"
+    if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -S "$hypr_base/$HYPRLAND_INSTANCE_SIGNATURE/.socket.sock" ]; then
+        return 0
+    fi
+    [ -d "$hypr_base" ] || return 1
+    local best="" best_mtime=0 dir mtime
+    for dir in "$hypr_base"/*; do
+        [ -S "$dir/.socket.sock" ] || continue
+        mtime="$(stat -c '%Y' "$dir" 2>/dev/null || printf '0')"
+        if [ "$mtime" -ge "$best_mtime" ]; then
+            best_mtime="$mtime"
+            best="$(basename "$dir")"
+        fi
+    done
+    [ -n "$best" ] || return 1
+    export HYPRLAND_INSTANCE_SIGNATURE="$best"
+    return 0
+}
+
+get_main_spotify_pids() {
+    local pid
+    while IFS= read -r pid; do
+        [ -n "$pid" ] || continue
+        if [ -r "/proc/$pid/cmdline" ] && ! tr '\0' '\n' < "/proc/$pid/cmdline" 2>/dev/null | grep -q '^--type='; then
+            printf '%s\n' "$pid"
+        fi
+    done < <(pgrep -x spotify 2>/dev/null || true)
+}
+
+stop_spotify() {
+    local -a main_pids=()
+    mapfile -t main_pids < <(get_main_spotify_pids)
+
+    if [ "${#main_pids[@]}" -gt 0 ]; then
+        kill -TERM "${main_pids[@]}" 2>/dev/null || true
+    else
+        pkill -TERM -x spotify 2>/dev/null || true
+    fi
+
+    local i=0
+    while [ "$i" -lt 40 ]; do
+        if ! pgrep -x spotify >/dev/null 2>&1; then
+            break
+        fi
+        sleep 0.1
+        i=$((i + 1))
+    done
+
+    if pgrep -x spotify >/dev/null 2>&1; then
+        log "WARNING: Spotify did not exit within 4s after SIGTERM; forcing exit..."
+        pkill -KILL -x spotify 2>/dev/null || true
+        i=0
+        while [ "$i" -lt 10 ]; do
+            if ! pgrep -x spotify >/dev/null 2>&1; then
+                break
+            fi
+            sleep 0.1
+            i=$((i + 1))
+        done
+    fi
+
+    if ! pgrep -x spotify >/dev/null 2>&1; then
+        rm -f \
+            "$XDG_CACHE_HOME/spotify/SingletonLock" \
+            "$XDG_CACHE_HOME/spotify/SingletonCookie" \
+            "$XDG_CACHE_HOME/spotify/SingletonSocket" 2>/dev/null || true
+    fi
+}
+
+start_spotify() {
+    local spotify_cmd=""
+    if command -v spotify >/dev/null 2>&1; then
+        spotify_cmd="$(command -v spotify)"
+    elif [ -x /opt/spotify/spotify ]; then
+        spotify_cmd="/opt/spotify/spotify"
+    elif command -v spotify-launcher >/dev/null 2>&1; then
+        spotify_cmd="$(command -v spotify-launcher)"
+    fi
+
+    if [ -z "$spotify_cmd" ]; then
+        log "ERROR: Could not locate spotify executable to relaunch."
+        return 1
+    fi
+
+    local launched=0
+    if command -v hyprctl >/dev/null 2>&1 && resolve_hypr_sig; then
+        local eval_out=""
+        eval_out="$(hyprctl eval "hl.exec_cmd(\"${spotify_cmd}\")" 2>/dev/null || true)"
+        if [ "$eval_out" = "ok" ]; then
+            launched=1
+        fi
+    fi
+
+    if [ "$launched" -eq 0 ]; then
+        env -u EGL_PLATFORM setsid -f "$spotify_cmd" </dev/null >/dev/null 2>&1 || true
+    fi
+
+    local new_pid=""
+    local i=0
+    while [ "$i" -lt 27 ]; do
+        new_pid="$(pgrep -x spotify 2>/dev/null | head -n1 || true)"
+        if [ -n "$new_pid" ]; then
+            log "Restarted Spotify cleanly (pid=$new_pid)."
+            return 0
+        fi
+        sleep 0.15
+        i=$((i + 1))
+    done
+
+    log "WARNING: Relaunched Spotify ($spotify_cmd) but no running process detected after 4s."
+    return 1
+}
+
 UID_TAG="${USER:-$(id -un)}"
 LOCK_FILE="/tmp/spicetify-sync-${UID_TAG}.lock"
 PENDING_FILE="/tmp/spicetify-sync-${UID_TAG}.pending"
@@ -143,7 +261,7 @@ else
 fi
 
 sync_once() {
-    local pass_no_restart="$1"
+    local mode_label="$1"
     local xpui_cfg="$SPICE_CFG_DIR/config-xpui.ini"
     local color_ini="$SPICE_CFG_DIR/Themes/hypr-sync/color.ini"
 
@@ -185,31 +303,17 @@ sync_once() {
         return 1
     fi
 
-    local is_running=0
-    if pgrep -x spotify >/dev/null 2>&1; then
-        is_running=1
-    fi
-
-    local -a restart_args=()
-    if [ "$pass_no_restart" -eq 1 ] || [ "$is_running" -eq 0 ]; then
-        restart_args=("--no-restart")
-    fi
-
-    local mode_desc="no-restart"
-    if [ "${#restart_args[@]}" -eq 0 ]; then
-        mode_desc="restart-running"
-    fi
-
+    # Always pass --no-restart to spicetify CLI; we manage graceful Hyprland restart ourselves.
     if [ "$REPAIR_MODE" -eq 1 ]; then
-        log "Running Spicetify --repair ($mode_desc)..."
-        if run_spicetify "${restart_args[@]}" backup apply; then
-            log "Repair succeeded via 'backup apply' ($mode_desc)."
+        log "Running Spicetify --repair ($mode_label)..."
+        if run_spicetify --no-restart backup apply; then
+            log "Repair succeeded via 'backup apply' ($mode_label)."
             return 0
         fi
         if has_valid_backup; then
             log "WARNING: 'backup apply' failed; attempting 'restore backup apply'..."
-            if run_spicetify "${restart_args[@]}" restore backup apply; then
-                log "Repair succeeded via 'restore backup apply' ($mode_desc)."
+            if run_spicetify --no-restart restore backup apply; then
+                log "Repair succeeded via 'restore backup apply' ($mode_label)."
                 return 0
             fi
         fi
@@ -217,21 +321,21 @@ sync_once() {
         return 1
     fi
 
-    if run_spicetify -q "${restart_args[@]}" apply; then
-        log "Applied hypr-sync theme ($mode_desc)."
+    if run_spicetify -q --no-restart apply; then
+        log "Applied hypr-sync theme ($mode_label)."
         return 0
     fi
 
     log "WARNING: 'spicetify apply' failed; self-healing with 'backup apply'..."
-    if run_spicetify "${restart_args[@]}" backup apply; then
-        log "Self-heal succeeded via 'backup apply' ($mode_desc)."
+    if run_spicetify --no-restart backup apply; then
+        log "Self-heal succeeded via 'backup apply' ($mode_label)."
         return 0
     fi
 
     if has_valid_backup; then
         log "WARNING: 'backup apply' failed; attempting 'restore backup apply'..."
-        if run_spicetify "${restart_args[@]}" restore backup apply; then
-            log "Self-heal succeeded via 'restore backup apply' ($mode_desc)."
+        if run_spicetify --no-restart restore backup apply; then
+            log "Self-heal succeeded via 'restore backup apply' ($mode_label)."
             return 0
         fi
     fi
@@ -240,25 +344,46 @@ sync_once() {
     return 1
 }
 
-pass_no_restart="$NO_RESTART"
+initial_running=0
+if pgrep -x spotify >/dev/null 2>&1; then
+    initial_running=1
+fi
+
+want_restart=0
+if [ "$NO_RESTART" -eq 0 ] && [ "$initial_running" -eq 1 ]; then
+    want_restart=1
+fi
+
+if [ "$want_restart" -eq 1 ]; then
+    stop_spotify
+fi
+
 final_rc=0
 
 while true; do
     rm -f "$PENDING_FILE"
-    if ! sync_once "$pass_no_restart"; then
+    mode_label="no-restart"
+    if [ "$want_restart" -eq 1 ]; then
+        mode_label="restart-running"
+    fi
+
+    if ! sync_once "$mode_label"; then
         final_rc=1
     fi
 
     if [ "$REPAIR_MODE" -eq 0 ] && [ -f "$PENDING_FILE" ]; then
-        if grep -qx 'restart' "$PENDING_FILE" 2>/dev/null; then
-            pass_no_restart=0
-        else
-            pass_no_restart=1
+        if grep -qx 'restart' "$PENDING_FILE" 2>/dev/null && [ "$initial_running" -eq 1 ] && [ "$want_restart" -eq 0 ]; then
+            want_restart=1
+            stop_spotify
         fi
-        log "Processing coalesced theme change (no_restart=$pass_no_restart)..."
+        log "Processing coalesced theme change (want_restart=$want_restart)..."
         continue
     fi
     break
 done
+
+if [ "$want_restart" -eq 1 ]; then
+    start_spotify || true
+fi
 
 exit "$final_rc"
