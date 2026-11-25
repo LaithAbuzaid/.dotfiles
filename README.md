@@ -38,8 +38,8 @@ All desktop chrome—Hyprland borders, Waybar, GTK3 Layer-Shell popovers (audio 
 # Validate all palettes, wallpapers, and template renders without modifying files
 ~/.config/hypr/scripts/theme-switcher.sh --dry-run cyberpunk
 
-# Opt-in Spicetify marketplace CSS sync (skips reload if Spotify is playing unless --force-spotify)
-~/.config/hypr/scripts/theme-switcher.sh abyssal-void --with-spotify
+# Auto-synced Spicetify (`hypr-sync`) runs automatically on theme switch; trigger manual repair anytime:
+~/.config/hypr/scripts/spicetify-sync.sh --repair
 
 # Opt-in SDDM greeter accent & wallpaper sync (uses /var/lib/sddm-theme-sync with zero sudo when hypr-sync is installed)
 ~/.config/hypr/scripts/theme-switcher.sh nature-green --sync-sddm
@@ -66,7 +66,7 @@ All desktop chrome—Hyprland borders, Waybar, GTK3 Layer-Shell popovers (audio 
 │   ├── VSCodium/ codium-flags.conf
 │   ├── firefox/            # Theme-only user.js + chrome/{hypr-colors,userChrome,userContent}.css (zero profile data)
 │   ├── obsidian/           # hypr-theme.css snippet only (zero vault notes)
-│   └── spicetify/          # NoirCrimson + marketplace dynamic snippet
+│   └── spicetify/          # hypr-sync (SSOT dynamic theme) + NoirCrimson + marketplace snippet
 ├── hosts/                  # Optional machine-specific profile overlays (--profile <name>)
 │   └── desktop/            # CachyOS + NVIDIA RTX 4060 dual-monitor 1080p@144Hz desktop overrides (Wayland env, VRR, flat mouse, gamemode, dual-bar Waybar, 1080p Rofi/Kitty, Discord/AULA F75 binds)
 ├── sddm/                   # Portable Qt6 SDDM themes
@@ -75,7 +75,7 @@ All desktop chrome—Hyprland borders, Waybar, GTK3 Layer-Shell popovers (audio 
 ├── wallpapers/             # 6 curated wallpaper folders mapped 1:1 to themes
 ├── system/                 # /etc & /usr/share SDDM, TLP, ZRAM, journald, coredump, paccache configs + TARGETS.md
 ├── packages/               # pkglist-repo.txt, pkglist-aur.txt, pkglist-rice-runtime.txt, vscodium-extensions.txt
-└── scripts/                # install-sddm.sh (Qt6 hypr-sync installer), generate-papirus-themes.sh, install-macos-cursor.sh, audit-secrets.sh
+└── scripts/                # install-sddm.sh, install-spicetify-hook.sh, generate-papirus-themes.sh, install-macos-cursor.sh, audit-secrets.sh
 ```
 
 ---
@@ -148,10 +148,11 @@ sudo ~/dotfiles/scripts/install-sddm.sh --uninstall "$USER"
    ```
 2. **Firefox Theme:** If Firefox had not been launched before running `./install.sh`, launch Firefox once to generate `*.default-release`, close it, and run `./install.sh --user-only`.
 3. **Obsidian Snippet:** Open your vault, go to **Settings → Appearance → CSS snippets**, click reload, and enable `hypr-theme` (synced dynamically on theme switch).
-4. **Spotify + Spicetify:** If using `current_theme = marketplace`, `install.sh` and `theme-switcher.sh --with-spotify` preserve it cleanly via `Themes/marketplace/user.css`. Otherwise run:
+4. **Spotify + Spicetify (`hypr-sync`):** `theme-engine.py` automatically generates `~/.config/spicetify/Themes/hypr-sync/color.ini` and spawns `~/.config/hypr/scripts/spicetify-sync.sh` on every theme switch (preserving your existing `extensions` and `custom_apps`, including Marketplace). If you previously enabled an in-app Marketplace theme, disable it once inside Spotify's Marketplace UI so `hypr-sync` controls colors cleanly. To harden against `spotify` / `spicetify-cli` updates overwriting `/opt/spotify` permissions or breaking patches, install the pacman PostTransaction hook once:
    ```bash
-   spicetify config current_theme NoirCrimson color_scheme NoirCrimson
-   spicetify backup apply
+   sudo ~/dotfiles/scripts/install-spicetify-hook.sh "$USER"
+   # Manual repair anytime:
+   ~/.config/hypr/scripts/spicetify-sync.sh --repair
    ```
 5. **Vanilla Arch Linux Notes:** `install.sh` skips `pacman` packages not in the active sync DB (`--skip-packages` also works cleanly). All runtime paths use `$HOME`/XDG conventions (`__HOME__` tokens in this repo are expanded by `install.sh`), and `scripts/generate-papirus-themes.sh` pre-caches all 5 deduplicated Papirus folder variants under `~/.local/share/icons/`.
 6. **Antigravity Launcher:** `antigravity.desktop` points to `~/Desktop/Antigravity-x64/antigravity`. Place or symlink the extracted Antigravity binary there if used.

@@ -452,43 +452,32 @@ apply_spicetify_theme() {
     fi
 
     if [ -z "$spicetify_bin" ]; then
-        log_warn "Spicetify CLI not installed. Install with: curl -fsSL https://raw.githubusercontent.com/spicetify/cli/main/install.sh | sh"
+        log_warn "Spicetify CLI not installed; skipping hypr-sync Spicetify setup."
         return 0
     fi
 
-    if [ ! -d "/opt/spotify" ] || [ ! -f "$HOME/.config/spotify/prefs" ]; then
-        log_warn "Spotify or ~/.config/spotify/prefs not ready yet. Launch Spotify & log in once, then run: spicetify config current_theme NoirCrimson color_scheme NoirCrimson && spicetify backup apply"
+    if [ ! -d "/opt/spotify" ] && ! command -v spotify-launcher >/dev/null 2>&1; then
+        log_warn "Spotify not installed; skipping hypr-sync Spicetify setup."
+        return 0
+    fi
+
+    if [ ! -f "$HOME/.config/spotify/prefs" ]; then
+        log_warn "~/.config/spotify/prefs not ready yet. Launch Spotify & log in once, then run: ~/.config/hypr/scripts/spicetify-sync.sh --repair"
         return 0
     fi
 
     if [ "$DRY_RUN" -eq 1 ]; then
-        log_dry "Would apply Spicetify theme (preserving marketplace if active) via $spicetify_bin"
+        log_dry "Would apply Spicetify hypr-sync theme via ~/.config/hypr/scripts/spicetify-sync.sh --no-restart"
         return 0
     fi
 
-    local xpui_cfg="$HOME/.config/spicetify/config-xpui.ini"
-    local active_spicetify_theme=""
-    if [ -f "$xpui_cfg" ]; then
-        active_spicetify_theme="$(awk -F= '/^[[:space:]]*current_theme[[:space:]]*=/{gsub(/[[:space:]]/, "", $2); print $2; exit}' "$xpui_cfg" || true)"
-    fi
-
-    if [ "$active_spicetify_theme" = "marketplace" ] || [ -d "$HOME/.config/spicetify/Themes/marketplace" ]; then
-        if command -v playerctl >/dev/null 2>&1 && [ "$(playerctl -p spotify status 2>/dev/null || true)" = "Playing" ]; then
-            log_info "Spotify is playing; staged marketplace CSS without interrupting playback."
+    local sync_script="$HOME/.config/hypr/scripts/spicetify-sync.sh"
+    if [ -x "$sync_script" ]; then
+        if "$sync_script" --no-restart >/dev/null 2>&1; then
+            log_ok "Applied Spicetify hypr-sync theme"
         else
-            "$spicetify_bin" apply >/dev/null 2>&1 || log_warn "Spicetify apply skipped/failed for marketplace theme."
+            log_warn "Spicetify sync failed (ensure /opt/spotify permissions allow Spicetify or run 'sudo ~/dotfiles/scripts/install-spicetify-hook.sh')."
         fi
-        return 0
-    fi
-
-    if "$spicetify_bin" config current_theme NoirCrimson color_scheme NoirCrimson >/dev/null 2>&1; then
-        if ! "$spicetify_bin" apply >/dev/null 2>&1; then
-            if ! "$spicetify_bin" backup apply >/dev/null 2>&1; then
-                log_warn "Spicetify apply failed (ensure /opt/spotify permissions allow Spicetify or run 'spicetify backup apply' manually)."
-                return 0
-            fi
-        fi
-        log_ok "Applied Spicetify NoirCrimson theme"
     fi
 }
 

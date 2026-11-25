@@ -1,0 +1,53 @@
+/* hypr-sync — Update-proof Spicetify theme driven by ~/.config/hypr/scripts/theme-engine.py
+ * Intentionally avoids obfuscated Spotify DOM class selectors so client upgrades never break UI.
+ */
+
+:root {
+    --font-family: "JetBrainsMono Nerd Font", "Inter", system-ui, -apple-system, sans-serif;
+    --encore-body-font-stack: "JetBrainsMono Nerd Font", "Inter", system-ui, -apple-system, sans-serif;
+    --encore-title-font-stack: "JetBrainsMono Nerd Font", "Inter", system-ui, -apple-system, sans-serif;
+
+    --background-base: var(--spice-main);
+    --background-highlight: var(--spice-highlight);
+    --background-press: var(--spice-highlight-elevated);
+    --background-elevated-base: var(--spice-main-elevated);
+    --background-elevated-highlight: var(--spice-highlight);
+    --background-elevated-press: var(--spice-highlight-elevated);
+
+    --text-base: var(--spice-text);
+    --text-subdued: var(--spice-subtext);
+    --text-bright-accent: var(--spice-selected-row);
+    --essential-bright-accent: var(--spice-button);
+    --essential-subdued: var(--spice-misc);
+    --decorative-subdued: var(--spice-border, var(--spice-button-disabled));
+}
+
+.encore-bright-accent-set {
+    --background-base: var(--spice-button);
+    --background-highlight: var(--spice-button-active);
+    --background-press: var(--spice-button-active);
+    --text-base: var(--spice-on-accent, var(--spice-text));
+    --essential-base: var(--spice-on-accent, var(--spice-text));
+}
+
+footer[data-testid="now-playing-bar"] {
+    border-top: 1px solid var(--spice-border, var(--spice-button-disabled));
+}
+
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: rgba(var(--spice-rgb-misc), 0.45);
+    border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(var(--spice-rgb-selected-row), 0.75);
+}
