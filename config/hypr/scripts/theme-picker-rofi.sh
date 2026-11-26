@@ -47,41 +47,33 @@ if state_file.is_file():
     except Exception:
         pass
 
-def expand(raw: str) -> Path:
-    return home / raw[2:] if raw.startswith("~/") else Path(raw).expanduser()
-
-exts = {".png", ".jpg", ".jpeg", ".webp"}
 rows = []
 ids = []
 selected_idx = 0
 
-for idx, tid in enumerate(ORDER):
+for tid in ORDER:
     pfile = palettes_dir / f"{tid}.json"
     if not pfile.is_file():
         continue
     pal = json.loads(pfile.read_text(encoding="utf-8"))
-    wdir = expand(pal["wallpaper_dir"])
-    wcount = sum(1 for e in wdir.iterdir() if e.is_file() and e.suffix.lower() in exts) if wdir.is_dir() else 0
-
     is_active = tid == active
     if is_active:
         selected_idx = len(ids)
 
-    swatch = pal["accent_primary"]
-    fg = pal["text_primary"]
-    muted = pal["text_muted"]
-    sec = pal["text_secondary"]
-    bright = pal["accent_bright"]
+    sw_sec = pal["accent_secondary"]
+    sw_pri = pal["accent_primary"]
+    sw_bri = pal["accent_bright"]
+    fg = pal["text_primary"] if is_active else pal["text_secondary"]
+    weight = "bold" if is_active else "semibold"
 
     name_esc = html.escape(pal["display_name"].ljust(24))
-    tag_esc = html.escape(pal["tagline"])
-    badge = f"  <span foreground='{bright}' weight='bold'>✓</span>" if is_active else ""
+    badge = f"  <span foreground='{sw_bri}' weight='bold'>●</span>" if is_active else ""
 
     row = (
-        f"<span foreground='{swatch}'>●</span>  "
-        f"<span foreground='{fg}' weight='bold'>{name_esc}</span> "
-        f"<span foreground='{muted}'>{tag_esc}</span> "
-        f"<span foreground='{sec}'>({wcount})</span>"
+        f"<span foreground='{sw_sec}'>▮</span>"
+        f"<span foreground='{sw_pri}'>▮</span>"
+        f"<span foreground='{sw_bri}'>▮</span>  "
+        f"<span foreground='{fg}' weight='{weight}'>{name_esc}</span>"
         f"{badge}"
     )
     rows.append(row)
@@ -101,9 +93,10 @@ ROWS_TEXT="$(printf '%s\n' "$PICK_DATA" | tail -n +3)"
 IFS=$'\x1e' read -r -a THEME_IDS <<< "$IDS_LINE"
 
 CHOICE_IDX="$(
-    printf '%s\n' "$ROWS_TEXT" | rofi -dmenu -i -markup-rows -no-custom \
-        -format i -selected-row "$SELECTED_ROW" \
-        -p "󰏘 Theme" \
+    printf '%s\n' "$ROWS_TEXT" | rofi -dmenu -markup-rows -no-custom \
+        -format i -m -1 -selected-row "$SELECTED_ROW" \
+        -kb-row-up "Up,k,Control+p" \
+        -kb-row-down "Down,j,Control+n" \
         -theme "$THEME_RASI" || true
 )"
 

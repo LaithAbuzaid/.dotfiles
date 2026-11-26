@@ -592,7 +592,7 @@ install_user_configs() {
 
     # Wallpapers
     deploy_tree "$REPO_DIR/wallpapers" "$HOME/Desktop/Wallpaper"
-    if [ "$DRY_RUN" -eq 0 ] && command -v magick >/dev/null 2>&1 && [ -x "$HOME/.config/hypr/scripts/wallpaper-picker.sh" ]; then
+    if [ "$DRY_RUN" -eq 0 ] && command -v python3 >/dev/null 2>&1 && [ -x "$HOME/.config/hypr/scripts/wallpaper-picker.sh" ]; then
         "$HOME/.config/hypr/scripts/wallpaper-picker.sh" --thumbs-only >/dev/null 2>&1 || true
     fi
 

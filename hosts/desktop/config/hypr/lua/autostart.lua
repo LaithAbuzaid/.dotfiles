@@ -8,7 +8,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("XDG_MENU_PREFIX=plasma- kbuildsycoca6")
     hl.exec_cmd("sh -c 'systemctl --user start hyprpolkitagent 2>/dev/null || /usr/lib/polkit-kde-authentication-agent-1 &'")
 
-    hl.exec_cmd("hyprpaper")
+    hl.exec_cmd("sh -c 'if command -v awww-daemon >/dev/null 2>&1; then pgrep -x awww-daemon >/dev/null || exec awww-daemon; elif command -v swww-daemon >/dev/null 2>&1; then pgrep -x swww-daemon >/dev/null || exec swww-daemon; else pgrep -x hyprpaper >/dev/null || exec hyprpaper; fi'")
     hl.exec_cmd("waybar")
     hl.exec_cmd("mako")
     hl.exec_cmd("swayosd-server")

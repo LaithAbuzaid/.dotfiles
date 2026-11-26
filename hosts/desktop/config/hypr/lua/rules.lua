@@ -143,3 +143,11 @@ hl.workspace_rule({
     border_size = 0,
     gaps_out    = 0,
 })
+
+-- Crisp, zero-blur layer pop-in for Rofi launcher & visual pickers
+hl.layer_rule({
+    name      = "rofi-popin",
+    match     = { namespace = "^rofi$" },
+    animation = "popin 95%",
+    blur      = false,
+})

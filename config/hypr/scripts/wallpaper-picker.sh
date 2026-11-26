@@ -2,9 +2,11 @@
 set -euo pipefail
 
 WALL_BASE="$HOME/Desktop/Wallpaper"
-THUMB_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/hypr-wall-thumbs"
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/hypr-thumbs"
 THEME="$HOME/.config/rofi/wallpaper-grid.rasi"
 STATE_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/hypr-theme/state.json"
+CUR_WALL_FILE="${XDG_CACHE_HOME:-$HOME/.cache}/current_wallpaper"
+THUMB_SCRIPT="$HOME/.config/hypr/scripts/thumb-cache.py"
 SET_SCRIPT="$HOME/.config/hypr/scripts/wallpaper-set.sh"
 
 MODE="scoped"
@@ -18,140 +20,128 @@ case "${1:-}" in
         ;;
 esac
 
-if [ "$MODE" != "thumbs-only" ]; then
-    # Toggle off if wallpaper picker is already open
-    if pkill -f 'rofi.*wallpaper-grid\.rasi' 2>/dev/null; then
-        exit 0
-    fi
-    # Release grab from any other open Rofi overlay
-    if pgrep -x rofi >/dev/null 2>&1; then
-        pkill -x rofi 2>/dev/null || true
-        for _ in $(seq 1 20); do
-            pgrep -x rofi >/dev/null 2>&1 || break
-            sleep 0.05
-        done
-    fi
+if [ "$MODE" = "thumbs-only" ]; then
+    exec python3 "$THUMB_SCRIPT" --warm --root "$WALL_BASE" --cache-dir "$CACHE_DIR"
 fi
 
-mkdir -p "$THUMB_DIR"
+# Toggle off if wallpaper picker is already open
+if pkill -f 'rofi.*wallpaper-grid\.rasi' 2>/dev/null; then
+    exit 0
+fi
 
-python3 - "$MODE" "$WALL_BASE" "$THUMB_DIR" "$THEME" "$STATE_FILE" "$SET_SCRIPT" <<'PY'
-import concurrent.futures
-import hashlib
+# Release grab from any other open Rofi overlay
+if pgrep -x rofi >/dev/null 2>&1; then
+    pkill -x rofi 2>/dev/null || true
+    for _ in $(seq 1 20); do
+        pgrep -x rofi >/dev/null 2>&1 || break
+        sleep 0.05
+    done
+fi
+
+exec python3 - "$MODE" "$WALL_BASE" "$CACHE_DIR" "$THEME" "$STATE_FILE" "$CUR_WALL_FILE" "$THUMB_SCRIPT" "$SET_SCRIPT" <<'PY'
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
-from PIL import Image, ImageOps
 
-mode, wall_base_s, thumb_dir_s, rofi_theme, state_file_s, set_script = sys.argv[1:7]
-wall_base = Path(wall_base_s)
-thumb_dir = Path(thumb_dir_s)
-state_file = Path(state_file_s)
-exts = {".jpg", ".jpeg", ".png", ".webp"}
+mode, wall_base, cache_dir, rofi_theme, state_file_s, cur_wall_s, thumb_script, set_script = sys.argv[1:9]
 
 active_theme = "noir-obsidian-crimson"
+state_file = Path(state_file_s)
 if state_file.is_file():
     try:
         active_theme = json.loads(state_file.read_text(encoding="utf-8")).get("active_theme", active_theme)
     except Exception:
         pass
 
-
-def collect_images(scope: str) -> list[tuple[str, Path]]:
-    items: list[tuple[str, Path]] = []
-    if scope == "scoped":
-        tdir = wall_base / active_theme
-        if tdir.is_dir():
-            for p in sorted(tdir.iterdir(), key=lambda x: x.name.lower()):
-                if p.is_file() and p.suffix.lower() in exts:
-                    items.append((p.name, p))
-        return items
-
-    for sub in sorted(wall_base.iterdir(), key=lambda x: x.name.lower()):
-        if not sub.is_dir():
-            continue
-        for p in sorted(sub.iterdir(), key=lambda x: x.name.lower()):
-            if p.is_file() and p.suffix.lower() in exts:
-                items.append((f"[{sub.name}] {p.name}", p))
-    return items
+current_wall = ""
+cur_wall_file = Path(cur_wall_s)
+if cur_wall_file.is_file():
+    try:
+        current_wall = str(Path(cur_wall_file.read_text(encoding="utf-8").strip()).resolve())
+    except Exception:
+        current_wall = ""
 
 
-def ensure_thumb(img_path: Path) -> Path:
-    st = img_path.stat()
-    key = hashlib.sha1(f"{img_path.resolve()}:{st.st_mtime_ns}".encode("utf-8")).hexdigest()
-    thumb = thumb_dir / f"{key}.png"
-    if not thumb.is_file():
-        tmp = thumb_dir / f".{key}.{os.getpid()}.png"
-        with Image.open(img_path) as im:
-            im = ImageOps.exif_transpose(im)
-            fitted = ImageOps.fit(im.convert("RGB"), (280, 158), method=Image.Resampling.LANCZOS)
-            fitted.save(tmp, format="PNG", optimize=False)
-        os.replace(tmp, thumb)
-    return thumb
+def load_scope(scope: str) -> list[dict[str, str]]:
+    res = subprocess.run(
+        [
+            sys.executable,
+            thumb_script,
+            "--scope",
+            scope,
+            "--root",
+            wall_base,
+            "--cache-dir",
+            cache_dir,
+            "--json",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        check=False,
+    )
+    if res.returncode != 0 or not res.stdout.strip():
+        return []
+    try:
+        return json.loads(res.stdout).get("items", [])
+    except Exception:
+        return []
 
 
-def ensure_thumbs_parallel(paths: list[Path]) -> dict[Path, Path]:
-    results: dict[Path, Path] = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-        fut_map = {pool.submit(ensure_thumb, p): p for p in paths}
-        for fut in concurrent.futures.as_completed(fut_map):
-            p = fut_map[fut]
-            try:
-                results[p] = fut.result()
-            except Exception:
-                results[p] = p
-    return results
-
-
-if mode == "thumbs-only":
-    all_items = collect_images("all")
-    ensure_thumbs_parallel([p for _, p in all_items])
-    print(f"Generated/verified {len(all_items)} thumbnails in {thumb_dir}")
-    sys.exit(0)
-
-
-def pick_with_rofi(scope: str) -> str | None:
-    items = collect_images(scope)
+def pick_strip(scope: str) -> tuple[str | None, str]:
+    items = load_scope(scope)
+    if not items and scope != "all":
+        scope = "all"
+        items = load_scope("all")
     if not items:
-        if scope == "scoped":
-            items = collect_images("all")
-            scope = "all"
-        if not items:
-            subprocess.run(
-                ["notify-send", "-a", "Wallpaper", "No wallpapers found", f"{wall_base} is empty"],
-                check=False,
-            )
-            return None
+        subprocess.run(
+            ["notify-send", "-a", "Wallpaper", "No wallpapers found", f"{wall_base} is empty"],
+            check=False,
+        )
+        return None, scope
 
-    thumbs = ensure_thumbs_parallel([p for _, p in items])
-
+    selected_row = 0
     lines: list[bytes] = []
-    targets: list[str] = []
-    if scope == "scoped":
-        lines.append(b"  [ All Wallpapers ]\x00icon\x1fview-grid-symbolic")
-        targets.append("__ALL__")
-        prompt = f"Wall ({active_theme})"
-    else:
-        prompt = "Wall (All)"
-
-    for label, path in items:
-        thumb = thumbs.get(path, path)
-        lines.append(f"{label}\x00icon\x1f{thumb}".encode("utf-8"))
-        targets.append(str(path))
+    for idx, item in enumerate(items):
+        if item["path"] == current_wall:
+            selected_row = idx
+        lines.append(f"{item['label']}\x00icon\x1f{item['thumb']}".encode("utf-8"))
 
     payload = b"\n".join(lines) + b"\n"
     res = subprocess.run(
         [
             "rofi",
             "-dmenu",
-            "-i",
             "-show-icons",
+            "-no-custom",
             "-format",
             "i",
-            "-p",
-            prompt,
+            "-m",
+            "-1",
+            "-selected-row",
+            str(selected_row),
+            "-kb-move-char-back",
+            "",
+            "-kb-move-char-forward",
+            "",
+            "-kb-remove-char-back",
+            "",
+            "-kb-element-next",
+            "",
+            "-kb-element-prev",
+            "",
+            "-kb-row-up",
+            "Left,h,Up,k",
+            "-kb-row-down",
+            "Right,l,Down,j",
+            "-kb-row-left",
+            "Left,h",
+            "-kb-row-right",
+            "Right,l",
+            "-kb-custom-1",
+            "Tab,a",
             "-theme",
             rofi_theme,
         ],
@@ -159,21 +149,27 @@ def pick_with_rofi(scope: str) -> str | None:
         stdout=subprocess.PIPE,
         check=False,
     )
+    if res.returncode == 10:
+        return "__TOGGLE_SCOPE__", scope
     if res.returncode != 0:
-        return None
+        return None, scope
+
     idx_str = res.stdout.decode("utf-8", errors="ignore").strip()
     if not idx_str.isdigit():
-        return None
+        return None, scope
     idx = int(idx_str)
-    if 0 <= idx < len(targets):
-        return targets[idx]
-    return None
+    if 0 <= idx < len(items):
+        return items[idx]["path"], scope
+    return None, scope
 
 
-chosen = pick_with_rofi("all" if mode == "all" else "scoped")
-if chosen == "__ALL__":
-    chosen = pick_with_rofi("all")
-
-if chosen and Path(chosen).is_file():
-    subprocess.run([set_script, chosen], check=False)
+scope = "all" if mode == "all" else active_theme
+while True:
+    chosen, actual_scope = pick_strip(scope)
+    if chosen == "__TOGGLE_SCOPE__":
+        scope = "all" if actual_scope != "all" else active_theme
+        continue
+    if chosen and Path(chosen).is_file():
+        subprocess.run([set_script, chosen], check=False)
+    break
 PY

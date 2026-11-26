@@ -1,14 +1,19 @@
-/* Curated Theme Switcher Overlay (Super + Shift + T, 1366x768 tuned) */
+/* Minimal Color-Swatch Theme Picker Pill (Super + Shift + T, 1366x768 laptop) */
 
 @import "~/.config/rofi/noir-crimson.rasi"
 
 window {
-    width: 620px;
+    width:            430px;
+    background-color: @bg1-glass;
+    border:           2px solid;
+    border-color:     @accent;
+    border-radius:    12px;
+    padding:          10px;
 }
 
 mainbox {
-    spacing: 10px;
-    children: [ inputbar, listview ];
+    spacing:  0px;
+    children: [ listview ];
 }
 
 listview {
@@ -20,7 +25,23 @@ listview {
 }
 
 element {
-    padding: 8px 12px;
+    padding:          9px 12px;
+    border-radius:    8px;
+    border:           1px solid;
+    border-color:     transparent;
+    background-color: transparent;
+}
+
+element normal.normal,
+element alternate.normal {
+    background-color: transparent;
+    border-color:     transparent;
+}
+
+element selected.normal {
+    background-color: @bg2-glass;
+    border:           1px solid;
+    border-color:     @accent;
 }
 
 element-icon {

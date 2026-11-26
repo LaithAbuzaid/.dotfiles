@@ -1,33 +1,60 @@
-/* Visual Wallpaper Picker Grid (3x3 for 1366x768) */
+/* Minimal 5-Card Horizontal Wallpaper Strip (Super + W, 1366x768 laptop) */
 
 @import "~/.config/rofi/noir-crimson.rasi"
 
 window {
-    width: 820px;
+    width:            1240px;
+    background-color: @bg1-glass;
+    border:           2px solid;
+    border-color:     @accent;
+    border-radius:    12px;
+    padding:          12px;
+}
+
+mainbox {
+    spacing:  0px;
+    children: [ listview ];
 }
 
 listview {
-    columns:       3;
-    lines:         3;
+    columns:       5;
+    lines:         1;
     flow:          horizontal;
     fixed-height:  true;
     fixed-columns: true;
+    scrollbar:     false;
     spacing:       10px;
 }
 
 element {
-    orientation:   vertical;
-    padding:       8px;
-    spacing:       6px;
-    border-radius: 6px;
+    orientation:      vertical;
+    padding:          5px;
+    spacing:          0px;
+    border-radius:    9px;
+    border:           2px solid;
+    border-color:     transparent;
+    background-color: transparent;
+}
+
+element normal.normal,
+element alternate.normal {
+    background-color: transparent;
+    border-color:     transparent;
+}
+
+element selected.normal {
+    background-color: @bg2-glass;
+    border:           2px solid;
+    border-color:     @accent-bright;
 }
 
 element-icon {
-    size:             156px;
+    size:             216px;
     horizontal-align: 0.5;
+    vertical-align:   0.5;
+    border-radius:    6px;
 }
 
 element-text {
-    horizontal-align: 0.5;
-    font:             "JetBrainsMono Nerd Font 9";
+    enabled: false;
 }

@@ -122,6 +122,7 @@ CURRENT_DIR = THEMES_DIR / "current"
 STATE_DIR = STATE_HOME / "hypr-theme"
 STATE_FILE = STATE_DIR / "state.json"
 LOCK_FILE = Path("/tmp/hypr-theme-switcher.lock")
+BG_LOCK_FILE = Path("/tmp/hypr-theme-bg.lock")
 SDDM_SYNC_DIR = Path("/var/lib/sddm-theme-sync")
 
 
@@ -732,11 +733,17 @@ def write_hyprpaper_conf(wallpaper_path: Path) -> None:
     atomic_write_text(CACHE_HOME / "current_wallpaper", f"{wallpaper_path}\n")
 
 
-def apply_target_files(
+def apply_stage1_files(
     palette: dict[str, Any], rendered: dict[str, str], wallpaper_path: Path, update_wall: bool
 ) -> None:
-    # Direct rendered targets
     atomic_write_text(CONFIG_HOME / "mako/config", rendered["mako-config"])
+    update_waybar_calendar(CONFIG_HOME / "waybar/config.jsonc", palette)
+    if update_wall:
+        write_hyprpaper_conf(wallpaper_path)
+
+
+def apply_stage2_files(palette: dict[str, Any], rendered: dict[str, str]) -> None:
+    # Direct rendered targets
     atomic_write_text(
         DATA_HOME / "color-schemes/HyprActiveTheme.colors",
         rendered["HyprActiveTheme.colors"],
@@ -778,10 +785,9 @@ def apply_target_files(
         CONFIG_HOME / "kdeglobals", rendered["HyprActiveTheme.colors"], palette
     )
 
-    # CLI & Waybar calendar & Desktop apps
+    # CLI & Desktop apps
     update_starship(CONFIG_HOME / "starship.toml", rendered["starship-palette.toml"])
     update_fastfetch(CONFIG_HOME / "fastfetch/config.jsonc", palette)
-    update_waybar_calendar(CONFIG_HOME / "waybar/config.jsonc", palette)
     for editor_settings in (
         CONFIG_HOME / "Code/User/settings.json",
         CONFIG_HOME / "Code - OSS/User/settings.json",
@@ -791,8 +797,12 @@ def apply_target_files(
     sync_firefox_colors(rendered["firefox-colors.css"])
     sync_obsidian_snippets(rendered["obsidian-theme.css"])
 
-    if update_wall:
-        write_hyprpaper_conf(wallpaper_path)
+
+def apply_target_files(
+    palette: dict[str, Any], rendered: dict[str, str], wallpaper_path: Path, update_wall: bool
+) -> None:
+    apply_stage1_files(palette, rendered, wallpaper_path, update_wall)
+    apply_stage2_files(palette, rendered)
 
 
 def has_cmd(name: str) -> bool:
@@ -919,8 +929,70 @@ def get_hyprpaper_rss_limit_kb() -> int:
     return 210 * 1024
 
 
+def detect_wall_backend() -> str:
+    if has_cmd("awww") and has_cmd("awww-daemon"):
+        return "awww"
+    if has_cmd("swww") and has_cmd("swww-daemon"):
+        return "swww"
+    return "hyprpaper"
+
+
+def get_monitor_layout_and_fps(
+    hypr_env: dict[str, str] | None,
+) -> tuple[list[dict[str, Any]], int]:
+    if hypr_env is None or not has_cmd("hyprctl"):
+        return [], 60
+    mon_res = subprocess.run(
+        ["hyprctl", "monitors", "-j"],
+        env=hypr_env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        timeout=1.5,
+        check=False,
+    )
+    monitors: list[dict[str, Any]] = []
+    max_hz = 60.0
+    if mon_res.returncode == 0 and mon_res.stdout.strip():
+        try:
+            for item in json.loads(mon_res.stdout):
+                if isinstance(item, dict) and item.get("name"):
+                    monitors.append(item)
+                    hz = float(item.get("refreshRate") or 60.0)
+                    if hz > max_hz:
+                        max_hz = hz
+        except Exception:
+            pass
+    fps = max(60, min(240, int(round(max_hz))))
+    return monitors, fps
+
+
+def _get_cursor_pos(hypr_env: dict[str, str]) -> tuple[float, float] | None:
+    if not has_cmd("hyprctl"):
+        return None
+    res = subprocess.run(
+        ["hyprctl", "cursorpos", "-j"],
+        env=hypr_env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        timeout=1.0,
+        check=False,
+    )
+    if res.returncode == 0 and res.stdout.strip():
+        try:
+            data = json.loads(res.stdout)
+            return float(data["x"]), float(data["y"])
+        except Exception:
+            pass
+    return None
+
+
 def apply_hyprpaper_ipc(
-    wallpaper_path: Path, hypr_env: dict[str, str] | None = None
+    wallpaper_path: Path,
+    hypr_env: dict[str, str] | None = None,
+    monitors: list[dict[str, Any]] | None = None,
+    non_blocking: bool = False,
 ) -> None:
     if hypr_env is None:
         hypr_env = get_hyprland_env()
@@ -970,26 +1042,25 @@ def apply_hyprpaper_ipc(
         )
         return
 
-    monitors: list[str] = []
-    mon_res = subprocess.run(
-        ["hyprctl", "monitors", "-j"],
-        env=hypr_env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        text=True,
-        check=False,
-    )
-    if mon_res.returncode == 0 and mon_res.stdout.strip():
-        try:
-            for item in json.loads(mon_res.stdout):
-                name = item.get("name")
-                if isinstance(name, str) and name:
-                    monitors.append(name)
-        except Exception:
-            pass
+    if monitors is None:
+        monitors, _ = get_monitor_layout_and_fps(hypr_env)
+
+    mon_names = [str(m["name"]) for m in monitors if isinstance(m.get("name"), str) and m.get("name")]
+
+    if non_blocking and mon_names:
+        for mon in mon_names:
+            subprocess.Popen(
+                ["hyprctl", "hyprpaper", "wallpaper", f"{mon},{wallpaper_path},cover"],
+                env=hypr_env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        return
 
     applied = False
-    for mon in monitors:
+    for mon in mon_names:
         res = subprocess.run(
             ["hyprctl", "hyprpaper", "wallpaper", f"{mon},{wallpaper_path},cover"],
             env=hypr_env,
@@ -1000,103 +1071,214 @@ def apply_hyprpaper_ipc(
         if res.returncode == 0:
             applied = True
     if not applied:
-        subprocess.run(
-            ["hyprctl", "hyprpaper", "wallpaper", f",{wallpaper_path},cover"],
-            env=hypr_env,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
-
-
-def reload_live_desktop(
-    palette: dict[str, Any], wallpaper_path: Path, update_wall: bool
-) -> None:
-    procs: list[subprocess.Popen[bytes]] = []
-
-    def spawn(cmd: list[str]) -> None:
-        procs.append(
+        if non_blocking:
             subprocess.Popen(
-                cmd,
+                ["hyprctl", "hyprpaper", "wallpaper", f",{wallpaper_path},cover"],
+                env=hypr_env,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
+                start_new_session=True,
             )
-        )
+        else:
+            subprocess.run(
+                ["hyprctl", "hyprpaper", "wallpaper", f",{wallpaper_path},cover"],
+                env=hypr_env,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
 
-    restart_targets: list[str] = []
-    has_wayland = bool(os.environ.get("WAYLAND_DISPLAY"))
-    if has_wayland and has_cmd("pgrep") and has_cmd("pkill"):
-        for proc_name in ("waybar", "swayosd-server"):
-            if not has_cmd(proc_name):
-                continue
-            is_running = (
-                subprocess.run(
-                    ["pgrep", "-x", proc_name],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    check=False,
-                ).returncode
-                == 0
+
+def apply_wallpaper_transition(
+    wallpaper_path: Path,
+    hypr_env: dict[str, str] | None = None,
+    monitors: list[dict[str, Any]] | None = None,
+    fps: int | None = None,
+    non_blocking: bool = True,
+) -> None:
+    if hypr_env is None:
+        hypr_env = get_hyprland_env()
+    if hypr_env is None:
+        return
+    if monitors is None or fps is None:
+        monitors, fps = get_monitor_layout_and_fps(hypr_env)
+
+    backend = detect_wall_backend()
+    if backend in ("awww", "swww"):
+        import time
+
+        daemon = f"{backend}-daemon"
+        running = (
+            subprocess.run(
+                ["pgrep", "-x", daemon],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            ).returncode
+            == 0
+        )
+        if not running:
+            subprocess.run(
+                ["pkill", "-TERM", "-x", "hyprpaper"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
             )
-            if is_running:
-                subprocess.run(
-                    ["pkill", "-TERM", "-x", proc_name],
+            subprocess.Popen(
+                [daemon],
+                env=hypr_env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            deadline = time.monotonic() + 0.35
+            while time.monotonic() < deadline:
+                chk = subprocess.run(
+                    [backend, "query"],
+                    env=hypr_env,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     check=False,
                 )
-                restart_targets.append(proc_name)
+                if chk.returncode == 0:
+                    break
+                time.sleep(0.01)
 
-    if has_cmd("pkill"):
-        spawn(["pkill", "-USR1", "-x", "kitty"])
-        spawn(["pkill", "-HUP", "-x", "xsettingsd"])
+        cursor = _get_cursor_pos(hypr_env)
+        cursor_mon: str | None = None
+        cursor_norm = (0.5, 0.5)
+        if cursor is not None and monitors:
+            cx, cy = cursor
+            for mon in monitors:
+                mx = float(mon.get("x") or 0)
+                my = float(mon.get("y") or 0)
+                mw = max(1.0, float(mon.get("width") or 1920))
+                mh = max(1.0, float(mon.get("height") or 1080))
+                if mx <= cx < mx + mw and my <= cy < my + mh:
+                    cursor_mon = str(mon["name"])
+                    nx = max(0.02, min(0.98, (cx - mx) / mw))
+                    ny = max(0.02, min(0.98, 1.0 - (cy - my) / mh))
+                    cursor_norm = (nx, ny)
+                    break
 
-    if has_cmd("makoctl"):
-        spawn(["makoctl", "reload"])
+        if cursor_mon is None and len(monitors) == 1:
+            cursor_mon = str(monitors[0]["name"])
 
-    if has_cmd("gsettings") and os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
-        spawn(
-            [
-                "gsettings",
-                "set",
-                "org.gnome.desktop.interface",
-                "icon-theme",
-                palette["papirus_icon_theme"],
-            ]
+        cmds: list[list[str]] = []
+        if monitors:
+            for mon in monitors:
+                mname = str(mon["name"])
+                if cursor_mon and mname == cursor_mon:
+                    cmds.append(
+                        [
+                            backend,
+                            "img",
+                            str(wallpaper_path),
+                            "-o",
+                            mname,
+                            "--transition-type",
+                            "grow",
+                            "--transition-pos",
+                            f"{cursor_norm[0]:.3f},{cursor_norm[1]:.3f}",
+                            "--transition-bezier",
+                            ".22,1,.36,1",
+                            "--transition-duration",
+                            "0.50",
+                            "--transition-fps",
+                            str(fps),
+                        ]
+                    )
+                else:
+                    cmds.append(
+                        [
+                            backend,
+                            "img",
+                            str(wallpaper_path),
+                            "-o",
+                            mname,
+                            "--transition-type",
+                            "fade",
+                            "--transition-bezier",
+                            ".22,1,.36,1",
+                            "--transition-duration",
+                            "0.50",
+                            "--transition-fps",
+                            str(fps),
+                        ]
+                    )
+        else:
+            cmds.append(
+                [
+                    backend,
+                    "img",
+                    str(wallpaper_path),
+                    "--transition-type",
+                    "fade",
+                    "--transition-bezier",
+                    ".22,1,.36,1",
+                    "--transition-duration",
+                    "0.50",
+                    "--transition-fps",
+                    str(fps),
+                ]
+            )
+
+        procs = [
+            subprocess.Popen(
+                cmd,
+                env=hypr_env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            for cmd in cmds
+        ]
+        if not non_blocking:
+            for p in procs:
+                try:
+                    p.wait(timeout=2.0)
+                except subprocess.TimeoutExpired:
+                    pass
+        return
+
+    apply_hyprpaper_ipc(
+        wallpaper_path,
+        hypr_env=hypr_env,
+        monitors=monitors,
+        non_blocking=non_blocking,
+    )
+
+
+def _reload_waybar_and_swayosd() -> None:
+    has_wayland = bool(os.environ.get("WAYLAND_DISPLAY"))
+    if not (has_wayland and has_cmd("pgrep") and has_cmd("pkill")):
+        return
+
+    restart_targets: list[str] = []
+    for proc_name in ("waybar", "swayosd-server"):
+        if not has_cmd(proc_name):
+            continue
+        is_running = (
+            subprocess.run(
+                ["pgrep", "-x", proc_name],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            ).returncode
+            == 0
         )
+        if is_running:
+            subprocess.run(
+                ["pkill", "-TERM", "-x", proc_name],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+            restart_targets.append(proc_name)
 
-    flatpak_global = DATA_HOME / "flatpak/overrides/global"
-    needs_flatpak_override = True
-    if flatpak_global.is_file():
-        try:
-            if "xdg-config/hypr/themes/current:ro" in flatpak_global.read_text(
-                encoding="utf-8", errors="ignore"
-            ):
-                needs_flatpak_override = False
-        except OSError:
-            pass
-    if needs_flatpak_override and has_cmd("flatpak"):
-        spawn(
-            [
-                "flatpak",
-                "override",
-                "--user",
-                "--filesystem=xdg-config/gtk-3.0:ro",
-                "--filesystem=xdg-config/gtk-4.0:ro",
-                "--filesystem=xdg-config/hypr/themes/current:ro",
-                "--env=GTK_THEME=adw-gtk3-dark",
-            ]
-        )
-
-    # Run Hyprland border eval & hyprpaper IPC while Waybar/SwayOSD/gsettings finish
-    hypr_env = get_hyprland_env()
-    if hypr_env is not None:
-        apply_hyprland_borders(palette, hypr_env)
-        if update_wall:
-            apply_hyprpaper_ipc(wallpaper_path, hypr_env)
-
-    # Wait for terminated Waybar/SwayOSD processes and relaunch cleanly
     if restart_targets:
         import time
 
@@ -1136,11 +1318,178 @@ def reload_live_desktop(
                 start_new_session=True,
             )
 
+
+def run_stage1_sweep(
+    palette: dict[str, Any], wallpaper_path: Path, update_wall: bool
+) -> None:
+    """t=0 ms non-blocking visual sweep: wallpaper transition, Hyprland borders, Kitty SIGUSR1, Mako."""
+    hypr_env = get_hyprland_env()
+    if hypr_env is not None:
+        if update_wall:
+            apply_wallpaper_transition(wallpaper_path, hypr_env=hypr_env, non_blocking=True)
+        apply_hyprland_borders(palette, hypr_env)
+
+    if has_cmd("pkill"):
+        subprocess.Popen(
+            ["pkill", "-USR1", "-x", "kitty"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+
+    if has_cmd("makoctl"):
+        subprocess.Popen(
+            ["makoctl", "reload"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+
+
+def _sync_toolkit_and_desktop_hooks(palette: dict[str, Any]) -> None:
+    procs: list[subprocess.Popen[bytes]] = []
+
+    def spawn(cmd: list[str]) -> None:
+        procs.append(
+            subprocess.Popen(
+                cmd,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        )
+
+    if has_cmd("pkill"):
+        spawn(["pkill", "-HUP", "-x", "xsettingsd"])
+
+    if has_cmd("gsettings") and os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
+        spawn(
+            [
+                "gsettings",
+                "set",
+                "org.gnome.desktop.interface",
+                "icon-theme",
+                palette["papirus_icon_theme"],
+            ]
+        )
+
+    flatpak_global = DATA_HOME / "flatpak/overrides/global"
+    needs_flatpak_override = True
+    if flatpak_global.is_file():
+        try:
+            if "xdg-config/hypr/themes/current:ro" in flatpak_global.read_text(
+                encoding="utf-8", errors="ignore"
+            ):
+                needs_flatpak_override = False
+        except OSError:
+            pass
+    if needs_flatpak_override and has_cmd("flatpak"):
+        spawn(
+            [
+                "flatpak",
+                "override",
+                "--user",
+                "--filesystem=xdg-config/gtk-3.0:ro",
+                "--filesystem=xdg-config/gtk-4.0:ro",
+                "--filesystem=xdg-config/hypr/themes/current:ro",
+                "--env=GTK_THEME=adw-gtk3-dark",
+            ]
+        )
+
     for proc in procs:
         try:
             proc.wait(timeout=1.5)
         except subprocess.TimeoutExpired:
             proc.kill()
+
+
+def reload_live_desktop(
+    palette: dict[str, Any], wallpaper_path: Path, update_wall: bool
+) -> None:
+    run_stage1_sweep(palette, wallpaper_path, update_wall)
+    _reload_waybar_and_swayosd()
+    _sync_toolkit_and_desktop_hooks(palette)
+
+
+def spawn_bg_worker(
+    theme_id: str,
+    wallpaper_path: Path,
+    only_sddm: bool = False,
+    is_restore: bool = False,
+    force_spotify: bool = False,
+) -> None:
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = STATE_DIR / "bg-sync.log"
+    mode = "a"
+    try:
+        if log_path.is_file() and log_path.stat().st_size > 262144:
+            mode = "w"
+    except OSError:
+        pass
+
+    cmd = [
+        sys.executable,
+        str(Path(__file__).resolve()),
+        "--bg-worker",
+        "--bg-theme",
+        theme_id,
+        "--bg-wall",
+        str(wallpaper_path),
+    ]
+    if only_sddm:
+        cmd.append("--bg-only-sddm")
+    if is_restore:
+        cmd.append("--bg-restore")
+    if force_spotify:
+        cmd.append("--bg-force-spotify")
+
+    log_fh = log_path.open(mode, encoding="utf-8")
+    try:
+        subprocess.Popen(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            stdout=log_fh,
+            stderr=log_fh,
+            start_new_session=True,
+            close_fds=True,
+        )
+    finally:
+        log_fh.close()
+
+
+def run_bg_worker(
+    theme_id: str,
+    wallpaper_raw: str,
+    only_sddm: bool,
+    is_restore: bool,
+    force_spotify: bool,
+) -> int:
+    with BG_LOCK_FILE.open("w", encoding="utf-8") as lock_fh:
+        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+        palette = load_palette(theme_id)
+        wallpaper_path = Path(wallpaper_raw)
+        rendered = render_all_templates(palette, wallpaper_path)
+
+        if not only_sddm:
+            _reload_waybar_and_swayosd()
+            apply_stage2_files(palette, rendered)
+            _sync_toolkit_and_desktop_hooks(palette)
+            sync_spicetify(
+                palette,
+                apply=True,
+                no_restart=is_restore,
+                force=force_spotify,
+            )
+
+        sync_sddm(
+            palette,
+            rendered["sddm-theme.conf"],
+            wallpaper_path,
+            explicit=False,
+        )
+    return 0
 
 
 def render_spicetify_color_ini(palette: dict[str, Any]) -> str:
@@ -1437,13 +1786,16 @@ def handle_set_wallpaper(wall_arg: str, notify: bool) -> int:
         active_id = THEME_ORDER[0]
     palette = load_palette(active_id)
 
+    # t=0 ms: kick off wallpaper transition immediately before disk writes finish
+    hypr_env = get_hyprland_env()
+    if hypr_env is not None:
+        apply_wallpaper_transition(wall_path, hypr_env=hypr_env, non_blocking=True)
+
     state.setdefault("wallpapers", {})[active_id] = str(wall_path)
     rendered = render_all_templates(palette, wall_path)
     stage_and_commit_current(rendered)
     write_hyprpaper_conf(wall_path)
     save_state(state)
-    apply_hyprpaper_ipc(wall_path)
-    sync_sddm(palette, rendered["sddm-theme.conf"], wall_path, explicit=False)
 
     if notify and has_cmd("notify-send"):
         subprocess.Popen(
@@ -1459,7 +1811,10 @@ def handle_set_wallpaper(wall_arg: str, notify: bool) -> int:
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            start_new_session=True,
         )
+
+    spawn_bg_worker(active_id, wall_path, only_sddm=True)
     return 0
 
 
@@ -1517,8 +1872,23 @@ def main() -> int:
         action="store_true",
         help="Validate schemas, wallpapers, and template renders without writing live files",
     )
+    parser.add_argument("--bg-worker", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--bg-theme", default="", help=argparse.SUPPRESS)
+    parser.add_argument("--bg-wall", default="", help=argparse.SUPPRESS)
+    parser.add_argument("--bg-only-sddm", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--bg-restore", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--bg-force-spotify", action="store_true", help=argparse.SUPPRESS)
 
     args = parser.parse_args()
+
+    if args.bg_worker:
+        return run_bg_worker(
+            args.bg_theme,
+            args.bg_wall,
+            args.bg_only_sddm,
+            args.bg_restore,
+            args.bg_force_spotify,
+        )
 
     if args.current:
         state = load_state()
@@ -1611,7 +1981,7 @@ def main() -> int:
 
         stage_and_commit_current(rendered)
         update_wall = not args.no_wallpaper
-        apply_target_files(palette, rendered, wallpaper_path, update_wall=update_wall)
+        apply_stage1_files(palette, rendered, wallpaper_path, update_wall=update_wall)
 
         state["active_theme"] = target_id
         if update_wall:
@@ -1619,22 +1989,38 @@ def main() -> int:
         save_state(state)
 
         if not args.init:
-            reload_live_desktop(palette, wallpaper_path, update_wall=update_wall)
-            sync_spicetify(
-                palette,
-                apply=True,
-                no_restart=args.restore,
-                force=args.with_spotify or args.force_spotify,
+            run_stage1_sweep(palette, wallpaper_path, update_wall=update_wall)
+            sync_mode = bool(args.sync_sddm) or (
+                bool(args.restore) and not os.environ.get("WAYLAND_DISPLAY")
             )
-            sync_sddm(
-                palette,
-                rendered["sddm-theme.conf"],
-                wallpaper_path,
-                explicit=args.sync_sddm,
-            )
+            if sync_mode:
+                _reload_waybar_and_swayosd()
+                apply_stage2_files(palette, rendered)
+                _sync_toolkit_and_desktop_hooks(palette)
+                sync_spicetify(
+                    palette,
+                    apply=True,
+                    no_restart=args.restore,
+                    force=args.with_spotify or args.force_spotify,
+                )
+                sync_sddm(
+                    palette,
+                    rendered["sddm-theme.conf"],
+                    wallpaper_path,
+                    explicit=args.sync_sddm,
+                )
+            else:
+                spawn_bg_worker(
+                    target_id,
+                    wallpaper_path,
+                    only_sddm=False,
+                    is_restore=args.restore,
+                    force_spotify=(args.with_spotify or args.force_spotify),
+                )
             if args.notify:
                 send_theme_notification(palette, wallpaper_path)
         else:
+            apply_stage2_files(palette, rendered)
             sync_spicetify(palette, apply=False)
 
     return 0
