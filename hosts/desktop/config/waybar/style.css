@@ -329,6 +329,10 @@ window#waybar.secondary-bar #memory.critical {
     border-color: @status_err;
 }
 
+window#waybar.secondary-bar #custom-gpu.paused {
+    color: @text_muted;
+}
+
 window#waybar.secondary-bar #cpu.secondary.warning {
     color: @status_warn;
 }

@@ -45,6 +45,7 @@ apply_gamemode_on() {
 
     printf '1\n' > "$STATE_FILE"
     pkill -RTMIN+9 waybar >/dev/null 2>&1 || true
+    pkill -RTMIN+10 waybar >/dev/null 2>&1 || true
     if command -v notify-send >/dev/null 2>&1; then
         notify-send -a "Game Mode" -u low "Game Mode ON" "Animations, blur, shadows, rounding & gaps disabled"
     fi
@@ -79,6 +80,7 @@ apply_gamemode_off() {
 
     rm -f "$STATE_FILE"
     pkill -RTMIN+9 waybar >/dev/null 2>&1 || true
+    pkill -RTMIN+10 waybar >/dev/null 2>&1 || true
     if command -v notify-send >/dev/null 2>&1; then
         notify-send -a "Game Mode" -u low "Game Mode OFF" "Restored active theme visuals & borders"
     fi

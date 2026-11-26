@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}"
+STATE_FILE="$RUNTIME_DIR/hypr-gamemode.state"
+if [ -r "$STATE_FILE" ] && IFS= read -r _gm_state < "$STATE_FILE" && [ "$_gm_state" = "1" ]; then
+    printf '{"text":"󰢮 PAUSED","tooltip":"RTX 4060 · Polling paused in Game Mode (zero nvidia-smi calls)","class":"paused"}\n'
+    exit 0
+fi
+
 if ! command -v nvidia-smi >/dev/null 2>&1; then
     exit 0
 fi

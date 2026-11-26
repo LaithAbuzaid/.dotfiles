@@ -77,7 +77,7 @@
     },
     "custom/media": {
       "exec": "~/.config/hypr/scripts/media-status.sh",
-      "interval": 3,
+      "interval": 5,
       "return-type": "json",
       "on-click": "~/.config/hypr/scripts/media-popover.py",
       "on-click-right": "playerctl play-pause",
@@ -142,7 +142,7 @@
     },
     "custom/dnd": {
       "exec": "~/.config/hypr/scripts/dnd-toggle.sh --status",
-      "interval": 10,
+      "interval": "once",
       "signal": 8,
       "return-type": "json",
       "on-click": "~/.config/hypr/scripts/dnd-toggle.sh"
@@ -204,7 +204,7 @@
     },
     "custom/media": {
       "exec": "~/.config/hypr/scripts/media-status.sh 44",
-      "interval": 3,
+      "interval": 5,
       "return-type": "json",
       "on-click": "~/.config/hypr/scripts/media-popover.py",
       "on-click-right": "playerctl play-pause",
@@ -228,14 +228,15 @@
     },
     "custom/gamemode": {
       "exec": "~/.config/hypr/scripts/gamemode-status.sh",
-      "interval": 10,
+      "interval": "once",
       "signal": 9,
       "return-type": "json",
       "on-click": "~/.config/hypr/scripts/gamemode.sh"
     },
     "custom/gpu": {
       "exec": "~/.config/hypr/scripts/gpu-status.sh",
-      "interval": 3,
+      "interval": 8,
+      "signal": 10,
       "return-type": "json",
       "on-click": "kitty -e btop"
     },

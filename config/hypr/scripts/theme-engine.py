@@ -1109,6 +1109,12 @@ def apply_wallpaper_transition(
         import time
 
         daemon = f"{backend}-daemon"
+        subprocess.run(
+            ["pkill", "-TERM", "-x", "hyprpaper"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
         running = (
             subprocess.run(
                 ["pgrep", "-x", daemon],
@@ -1119,12 +1125,6 @@ def apply_wallpaper_transition(
             == 0
         )
         if not running:
-            subprocess.run(
-                ["pkill", "-TERM", "-x", "hyprpaper"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-            )
             subprocess.Popen(
                 [daemon],
                 env=hypr_env,
@@ -1133,18 +1133,18 @@ def apply_wallpaper_transition(
                 stderr=subprocess.DEVNULL,
                 start_new_session=True,
             )
-            deadline = time.monotonic() + 0.35
-            while time.monotonic() < deadline:
-                chk = subprocess.run(
-                    [backend, "query"],
-                    env=hypr_env,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    check=False,
-                )
-                if chk.returncode == 0:
-                    break
-                time.sleep(0.01)
+        deadline = time.monotonic() + 1.5
+        while time.monotonic() < deadline:
+            chk = subprocess.run(
+                [backend, "query"],
+                env=hypr_env,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+            if chk.returncode == 0:
+                break
+            time.sleep(0.02)
 
         cursor = _get_cursor_pos(hypr_env)
         cursor_mon: str | None = None
