@@ -1,6 +1,6 @@
-# Noir Obsidian & Curated Multi-Theme Hyprland Dotfiles
+# my hyprland setup
 
-Complete, self-contained, reproducible dotfiles and system configuration for **Manjaro / Arch Linux** + **Hyprland (`0.56.2+` Lua config)**, featuring an atomic, zero-daemon **Curated Multi-Theme Switcher** (defaulting to **Noir Obsidian & Blood Crimson**) tuned for an Intel `i3-1005G1` / 8 GB RAM / `1366×768` laptop.
+we got 6 themes mentioned below by AI slop
 
 ---
 
@@ -47,35 +47,7 @@ All desktop chrome—Hyprland borders, Waybar, GTK3 Layer-Shell popovers (audio 
 
 ---
 
-## Repository Structure
 
-```text
-~/dotfiles/
-├── install.sh              # Idempotent installer (--all, --user-only, --system-only, --profile <name>, --skip-packages, --dry-run)
-├── README.md               # Restore instructions, keybinds, SDDM setup, hardware & boot hook notes
-├── config/                 # Default laptop ~/.config targets (+ .gtkrc-2.0)
-│   ├── hypr/               # hyprland.lua, lua/*.lua, themes/{palettes,templates,current}, scripts (theme-engine.py, popovers)
-│   ├── waybar/             # Top bar (28px, 1366x768) + custom audio/media GTK Layer Shell popovers
-│   ├── rofi/               # App launcher, theme picker, power menu, 3x3 wallpaper grid, cheatsheet
-│   ├── mako/               # Notification daemon (+ DND mode)
-│   ├── swayosd/            # Volume / mic / brightness OSD
-│   ├── xdg-desktop-portal/ # Hyprland + GTK file chooser portal routing
-│   ├── gtk-3.0/ gtk-4.0/ gtk-2.0/ xsettingsd/
-│   ├── qt5ct/ qt6ct/ kdeglobals dolphinrc
-│   ├── kitty/ zsh/ starship.toml fastfetch/ btop/ rmpc/ mpd/
-│   ├── VSCodium/ codium-flags.conf
-│   ├── firefox/            # Theme-only user.js + chrome/{hypr-colors,userChrome,userContent}.css (zero profile data)
-│   ├── obsidian/           # hypr-theme.css snippet only (zero vault notes)
-│   └── spicetify/          # hypr-sync (SSOT dynamic theme) + NoirCrimson + marketplace snippet
-├── hosts/                  # Optional machine-specific profile overlays (--profile <name>)
-│   └── desktop/            # CachyOS + NVIDIA RTX 4060 dual-monitor 1080p@144Hz desktop overrides (Wayland env, VRR, flat mouse, gamemode, dual-bar Waybar, 1080p Rofi/Kitty, Discord/AULA F75 binds)
-├── sddm/                   # Portable Qt6 SDDM themes
-│   └── hypr-sync/          # Pure Qt6/QML obsidian-glass SDDM theme (auto-synced with theme-switcher.sh & Super+W)
-├── local/                  # ~/.local/share & ~/.icons templates (NoirCrimson.colors, HyprActiveTheme.colors, dolphinui.rc, .desktop)
-├── wallpapers/             # 6 curated wallpaper folders mapped 1:1 to themes
-├── system/                 # /etc & /usr/share SDDM, TLP, ZRAM, journald, coredump, paccache configs + TARGETS.md
-├── packages/               # pkglist-repo.txt, pkglist-aur.txt, pkglist-rice-runtime.txt, vscodium-extensions.txt
-└── scripts/                # install-sddm.sh, install-spicetify-hook.sh, generate-papirus-themes.sh, install-macos-cursor.sh, audit-secrets.sh
 ```
 
 ---
