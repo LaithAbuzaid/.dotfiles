@@ -278,6 +278,26 @@ Path(dst).write_text(text, encoding="utf-8")
 PY
 done
 
+# Render systemd user drop-in for mpd.service
+AFTER_UNITS="pipewire-pulse.service"
+if command -v findmnt >/dev/null 2>&1 && command -v systemd-escape >/dev/null 2>&1 && [ -e "$MUSIC_DIR" ]; then
+    MOUNT_TARGET="$(findmnt -no TARGET -T "$MUSIC_DIR" 2>/dev/null || true)"
+    case "$MOUNT_TARGET" in
+        ""|"/"|"/home"|"/tmp") ;;
+        *)
+            MOUNT_UNIT="$(systemd-escape --path --suffix=mount "$MOUNT_TARGET" 2>/dev/null || true)"
+            if [ -n "$MOUNT_UNIT" ]; then
+                AFTER_UNITS="$AFTER_UNITS $MOUNT_UNIT"
+            fi
+            ;;
+    esac
+fi
+cat > "$TMP_STAGE/mpd-override.conf" <<EOF
+[Unit]
+After=$AFTER_UNITS
+Wants=pipewire-pulse.service
+EOF
+
 CFG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
@@ -285,6 +305,7 @@ CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
 
 # Deploy rendered configs & scripts
 deploy_file_exact "$TMP_STAGE/mpd.conf" "$CFG_HOME/mpd/mpd.conf" "0644"
+deploy_file_exact "$TMP_STAGE/mpd-override.conf" "$CFG_HOME/systemd/user/mpd.service.d/override.conf" "0644"
 deploy_file_exact "$TMP_STAGE/config.ron" "$CFG_HOME/rmpc/config.ron" "0644"
 deploy_file_exact "$TMP_STAGE/sync-playlists.sh" "$CFG_HOME/rmpc/scripts/sync-playlists.sh" "0755"
 deploy_file_exact "$TMP_STAGE/fetch-lyrics.sh" "$CFG_HOME/rmpc/scripts/fetch-lyrics.sh" "0755"
@@ -320,6 +341,8 @@ if [ "$DO_SYSTEMD" -eq 1 ]; then
         log_dry "Would enable and restart systemd --user mpd.service (if available)"
     elif command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
         if systemctl --user list-unit-files mpd.service >/dev/null 2>&1; then
+            systemctl --user disable --now mpd.socket >/dev/null 2>&1 || true
+            systemctl --user daemon-reload >/dev/null 2>&1 || true
             systemctl --user enable mpd.service >/dev/null 2>&1 || true
             if systemctl --user restart mpd.service >/dev/null 2>&1; then
                 log_ok "Enabled and restarted systemd --user mpd.service"

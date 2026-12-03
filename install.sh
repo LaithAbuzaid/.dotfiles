@@ -583,6 +583,7 @@ install_user_configs() {
         chmod +x "$HOME/.config/rmpc/scripts/"*.sh 2>/dev/null || true
     fi
     deploy_file "$REPO_DIR/config/mpd/mpd.conf" "$HOME/.config/mpd/mpd.conf"
+    deploy_tree "$REPO_DIR/config/systemd/user/mpd.service.d" "$HOME/.config/systemd/user/mpd.service.d"
     if [ "$DRY_RUN" -eq 0 ]; then
         mkdir -p \
             "$HOME/.config/mpd/playlists" \
@@ -645,6 +646,8 @@ install_user_configs() {
     # User services & KDE menu cache
     if [ "$DRY_RUN" -eq 0 ]; then
         if command -v systemctl >/dev/null 2>&1; then
+            systemctl --user disable --now mpd.socket >/dev/null 2>&1 || true
+            systemctl --user daemon-reload >/dev/null 2>&1 || true
             systemctl --user enable --now mpd.service >/dev/null 2>&1 \
                 || systemctl --user enable mpd.service >/dev/null 2>&1 \
                 || true
