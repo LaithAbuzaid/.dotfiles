@@ -15,7 +15,6 @@ end
 -- Core Apps & Overlays
 hl.bind(mod .. " + Return",    hl.dsp.exec_cmd("kitty"),                                { submap_universal = true })
 hl.bind(mod .. " + Space",     function() launch_rofi(nil) end,                         { submap_universal = true })
-hl.bind(mod .. " + D",         function() launch_rofi(nil) end,                         { submap_universal = true })
 hl.bind(mod .. " + B",         hl.dsp.exec_cmd("firefox"),                               { submap_universal = true })
 hl.bind(mod .. " + E",         hl.dsp.exec_cmd("XDG_MENU_PREFIX=plasma- dolphin"),       { submap_universal = true })
 hl.bind(mod .. " + code:61",   hl.dsp.exec_cmd(scripts .. "/keybinds-cheatsheet.sh"),    { submap_universal = true })
@@ -80,6 +79,7 @@ hl.bind(mod .. " + Tab",         hl.dsp.focus({ workspace = "e+1" }), { submap_u
 hl.bind(mod .. " + SHIFT + Tab", hl.dsp.focus({ workspace = "e-1" }), { submap_universal = true })
 hl.bind(mod .. " + mouse_down",  hl.dsp.focus({ workspace = "e+1" }), { submap_universal = true })
 hl.bind(mod .. " + mouse_up",    hl.dsp.focus({ workspace = "e-1" }), { submap_universal = true })
+hl.bind(mod .. " + D",           hl.dsp.exec_cmd(scripts .. "/show-desktop.sh"), { submap_universal = true, description = "Show Desktop (Empty Workspace 1-5)" })
 
 -- Scratchpad
 hl.bind(mod .. " + Grave",         hl.dsp.workspace.toggle_special("scratchpad"),       { submap_universal = true })

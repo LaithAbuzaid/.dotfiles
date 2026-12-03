@@ -204,7 +204,7 @@ cd ~/dotfiles
 | Category | Keybind | Action |
 | :--- | :--- | :--- |
 | **Apps & Overlays** | `Super + Return` | Open Kitty terminal |
-| | `Super + Space` / `Super + D` | Rofi app launcher |
+| | `Super + Space` | Rofi app launcher |
 | | `Super + B` | Launch Firefox |
 | | `Super + E` | Launch Dolphin (`XDG_MENU_PREFIX=plasma-`) |
 | | `Super + /` / `Super + F1` | Searchable Hyprland keybinds cheatsheet |
@@ -229,6 +229,7 @@ cd ~/dotfiles
 | | `Super + Shift + 1..9` | Move window to workspace `1..9` |
 | | `Super + Tab` / `Super + Shift + Tab` | Next / previous workspace |
 | | `Super + Scroll` / 3-finger swipe | Cycle workspaces |
+| | `Super + D` | Show Desktop toggle (lowest empty workspace `1–5` on focused monitor) |
 | | `Super + Grave` (`` ` ``) / `Super + Shift + Grave` | Toggle / move window to scratchpad |
 | **Screenshots** | `Print` / `Super + Shift + S` | Region capture → clipboard & `~/Pictures/Screenshots` |
 | | `Shift + Print` | Full-screen capture → clipboard & `~/Pictures/Screenshots` |
