@@ -33,3 +33,19 @@ id_ed25519*
 
 # Generated icon cache
 icon-theme.cache
+
+# MPD runtime & generated playlists / rmpc lyrics caches
+config/mpd/database
+config/mpd/state
+config/mpd/sticker.sql
+config/mpd/pid
+config/mpd/log
+config/mpd/playlists/*.m3u
+hosts/*/config/mpd/database
+hosts/*/config/mpd/state
+hosts/*/config/mpd/sticker.sql
+hosts/*/config/mpd/pid
+hosts/*/config/mpd/log
+hosts/*/config/mpd/playlists/*.m3u
+lyrics-miss-cache.json
+*.lrc

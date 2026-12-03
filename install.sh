@@ -43,12 +43,26 @@ Options:
   --all            Install packages, user configs/themes, and system configs (default)
   --user-only      Deploy only user configs, themes, wallpapers, icons, and app styles (no sudo)
   --system-only    Deploy only system configs (/etc, SDDM theme) and enable systemd units (uses sudo)
+  --mpd-rmpc       Run standalone rmpc + mpd restore (forwards flags like --music-dir, --theme)
   --profile <name> Overlay machine-specific configs from hosts/<name>/ (e.g. desktop)
   --skip-packages  Skip pacman/AUR package and VSCodium extension installations
   --dry-run        Print planned actions without modifying any files or running privileged commands
   -h, --help       Show this help message
 EOF
 }
+
+RUN_MPD_RMPC=0
+FORWARD_ARGS=()
+for arg in "$@"; do
+    if [ "$arg" = "--mpd-rmpc" ]; then
+        RUN_MPD_RMPC=1
+    else
+        FORWARD_ARGS+=("$arg")
+    fi
+done
+if [ "$RUN_MPD_RMPC" -eq 1 ]; then
+    exec "$REPO_DIR/scripts/restore-mpd-rmpc.sh" "${FORWARD_ARGS[@]}"
+fi
 
 log_info()  { printf '%b[INFO]%b %s\n' "$C_BRED" "$C_RESET" "$*"; }
 log_ok()    { printf '%b[ OK ]%b %s\n' "$C_GREEN" "$C_RESET" "$*"; }
@@ -565,12 +579,17 @@ install_user_configs() {
     deploy_tree "$REPO_DIR/config/fastfetch" "$HOME/.config/fastfetch"
     deploy_tree "$REPO_DIR/config/btop" "$HOME/.config/btop"
     deploy_tree "$REPO_DIR/config/rmpc" "$HOME/.config/rmpc"
+    if [ "$DRY_RUN" -eq 0 ] && [ -d "$HOME/.config/rmpc/scripts" ]; then
+        chmod +x "$HOME/.config/rmpc/scripts/"*.sh 2>/dev/null || true
+    fi
     deploy_file "$REPO_DIR/config/mpd/mpd.conf" "$HOME/.config/mpd/mpd.conf"
     if [ "$DRY_RUN" -eq 0 ]; then
-        mkdir -p "$HOME/.config/mpd/playlists"
-        if [ "$PROFILE" = "desktop" ]; then
-            mkdir -p "$HOME/.local/share/mpd/playlists" "$HOME/.local/state/mpd"
-        fi
+        mkdir -p \
+            "$HOME/.config/mpd/playlists" \
+            "$HOME/.local/share/mpd/playlists" \
+            "$HOME/.local/state/mpd" \
+            "$HOME/.local/share/rmpc/lyrics" \
+            "$HOME/.cache/rmpc"
     fi
 
     # Desktop apps
@@ -626,13 +645,15 @@ install_user_configs() {
     # User services & KDE menu cache
     if [ "$DRY_RUN" -eq 0 ]; then
         if command -v systemctl >/dev/null 2>&1; then
-            systemctl --user enable mpd.service >/dev/null 2>&1 || true
+            systemctl --user enable --now mpd.service >/dev/null 2>&1 \
+                || systemctl --user enable mpd.service >/dev/null 2>&1 \
+                || true
         fi
         if command -v kbuildsycoca6 >/dev/null 2>&1; then
             XDG_MENU_PREFIX=plasma- kbuildsycoca6 >/dev/null 2>&1 || true
         fi
     else
-        log_dry "Would enable user mpd.service and refresh kbuildsycoca6"
+        log_dry "Would enable/start user mpd.service and refresh kbuildsycoca6"
     fi
 }
 

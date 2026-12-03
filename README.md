@@ -47,11 +47,6 @@ All desktop chrome—Hyprland borders, Waybar, GTK3 Layer-Shell popovers (audio 
 
 ---
 
-
-```
-
----
-
 ## Fresh Manjaro / Arch Linux Restore Guide
 
 ### 1. Clone & Run the Installer
@@ -60,9 +55,9 @@ On a fresh Manjaro or vanilla **Arch Linux** installation (with `git`, `base-dev
 
 ```bash
 sudo pacman -S --needed git
-git clone git@github.com:LaithAbuzaid/hyprland-noir-crimson-dotfiles.git ~/dotfiles
+git clone git@github.com:LaithAbuzaid/.dotfiles.git ~/dotfiles
 # or over HTTPS:
-# git clone https://github.com/LaithAbuzaid/hyprland-noir-crimson-dotfiles.git ~/dotfiles
+# git clone https://github.com/LaithAbuzaid/.dotfiles.git ~/dotfiles
 
 cd ~/dotfiles
 ./install.sh --all
@@ -75,6 +70,7 @@ cd ~/dotfiles
 | `--all` *(default)* | Installs repo + AUR packages, user configs/themes/icons/extensions, system configs, SDDM theme, and enables services/timers |
 | `--user-only` | Deploys only user configs, wallpapers, icons/cursors, `gsettings`, Flatpak overrides, and app themes (no `sudo`, no package installs) |
 | `--system-only` | Deploys only `system/` files (`/etc`, SDDM Astronaut Noir Crimson theme) and enables systemd services/timers |
+| `--mpd-rmpc` | Runs the standalone `rmpc` + `mpd` restore (`scripts/restore-mpd-rmpc.sh`), forwarding extra flags like `--music-dir` and `--theme` |
 | `--profile <name>` | Overlays host-specific config files from `hosts/<name>/` cleanly on top of the default laptop configs (e.g. `--profile desktop`) |
 | `--skip-packages` | Skips `pacman`, AUR helper, and VSCodium extension installs |
 | `--dry-run` | Previews every action without touching any files or running privileged commands |
@@ -128,7 +124,78 @@ sudo ~/dotfiles/scripts/install-sddm.sh --uninstall "$USER"
    ```
 5. **Vanilla Arch Linux Notes:** `install.sh` skips `pacman` packages not in the active sync DB (`--skip-packages` also works cleanly). All runtime paths use `$HOME`/XDG conventions (`__HOME__` tokens in this repo are expanded by `install.sh`), and `scripts/generate-papirus-themes.sh` pre-caches all 5 deduplicated Papirus folder variants under `~/.local/share/icons/`.
 6. **Antigravity Launcher:** `antigravity.desktop` points to `~/Desktop/Antigravity-x64/antigravity`. Place or symlink the extracted Antigravity binary there if used.
-7. **MPD Music Directory:** `config/mpd/mpd.conf` sets `music_directory "/mnt/data/Music"`. Adjust this path if your music library lives elsewhere on a new machine.
+7. **MPD Music Directory:** Desktop profile (`hosts/desktop/config/mpd/mpd.conf`) targets `~/Games_HDD1/MainMusicFolder/Music`, while laptop default (`config/mpd/mpd.conf`) targets `/mnt/data/Music`. For another layout or standalone setup, pass `--music-dir <path>` to `scripts/restore-mpd-rmpc.sh` or edit `~/.config/mpd/mpd.conf`.
+
+---
+
+## `rmpc` & `mpd` Music Setup
+
+Self-contained, daemon-free local music player setup pairing **MPD** (`127.0.0.1:6600`) with **`rmpc` (`0.11.0+`)**, designed to work either integrated with this Hyprland desktop or restored standalone on any Linux distribution.
+
+### Key Features
+
+- **Compact, Decluttered TUI & Dynamic Themes:**
+  - Focused 4-tab layout (`1` `Queue`, `2` `Playlists`, `3` `Lyrics`, `4` `Directories`) with unused views removed, compact 5-row header, and Nerd Font playback mode icons (`󰑖` Repeat, `󰒟` Random, `󰮯` Pac-Man Consume, `󰑘` Single) including distinct `oneshot` highlighting.
+  - All 6 Hyprland palettes live under `config/rmpc/themes/` (`noir-obsidian-crimson`, `catppuccin-mocha`, `abyssal-void`, `ashen-monochrome`, `nature-green`, `cyberpunk`) plus `dark-red.ron` and `hypr-active.ron`. Switching Hyprland themes (`theme-engine.py`) renders `rmpc-theme.ron.tmpl` and hot-reloads any running `rmpc` instance live via `rmpc remote set theme`.
+- **On-Demand Folder Playlists (`R` inside `rmpc`, Zero Background Watchers):**
+  - Pressing `R` (or `r`) inside `rmpc` triggers `~/.config/rmpc/scripts/sync-playlists.sh` (**"Check for change in playlists"**), scanning `Calm`, `Headrape`, and `JapaneseSongs` under `music_directory` plus a combined `MixOfAll` `.m3u` playlist.
+  - Skips hidden files, rewrites only playlists whose track list changed, triggers `mpc update --wait` when changes occur, and prints a status bar summary inside `rmpc`.
+  - Pressing `a` in `Playlists` or `Directories` triggers `~/.config/rmpc/scripts/rmpc-play-shuffled.sh` to clear the queue, load the selection in a fresh random order (never starting on original track #1), and start playing immediately (`A` appends without clearing).
+- **Synchronized Lyrics & Automatic `.lrc` Fetching (`L` inside `rmpc`):**
+  - Dedicated `Lyrics` tab (`3`) with live `.lrc` indexing and hot-reload (`~/.local/share/rmpc/lyrics/`).
+  - Track changes invoke `~/.config/rmpc/scripts/fetch-lyrics.sh`, which extracts embedded synced lyrics offline via `ffprobe` or falls back to LRCLIB (`/api/get` then `/api/search`) with YouTube/Japanese filename cleanup and a 14-day negative miss cache (`~/.cache/rmpc/lyrics-miss-cache.json`). Press `L` anytime to force-refetch.
+- **Hyprland Controls & MPD-First Waybar Widget:**
+  - **Silent Hardware Controls (`mpd-control.sh`):** AULA F75 rotary knob (`code:193` / `code:192` / `code:194`) adjusts MPD volume silently in `±2%` steps and toggles playback; mouse DPI button (`XF86AudioNext`) skips tracks across workspaces and fullscreen games with zero OSD popups.
+  - **Waybar Pill & Popover (`media_backend.py`, `media-status.sh`, `media-popover.py`):** Strict MPD-first priority over browsers and Spotify (`MPD Playing` > `MPRIS Playing` > `MPD Paused` > `MPRIS Paused`), instant refresh via `SIGRTMIN+11`, `rmpc albumart` + folder cover fallback, and a compact MPD-only playlist switcher (`Mix`, `Headrape`, `Calm`) inside the GTK3 popover.
+
+### Required Packages (`rmpc` + `mpd`)
+
+| Component | Arch / CachyOS | Debian / Ubuntu / Fedora / Generic | Role |
+| :--- | :--- | :--- | :--- |
+| MPD + Client | `mpd` `mpc` | `mpd` `mpc` | Music daemon + lightweight CLI (`mpc update`, silent media controls) |
+| Terminal Client | `rmpc` | `rmpc` | TUI player, album art, synced lyrics UI, IPC remote |
+| Script Runtime | `python` | `python3` | Runs `sync-playlists.sh`, `fetch-lyrics.sh`, and `rmpc-play-shuffled.sh` |
+| Audio Probe & Net | `ffmpeg` `curl` `jq` | `ffmpeg` (`ffprobe`) `curl` `jq` | Embedded `.lrc` extraction + optional CLI utilities |
+| Icons *(optional)* | `ttf-jetbrains-mono-nerd` | Any Nerd Font | Renders `󰑖` `󰒟` `󰮯` `󰑘` mode icons cleanly |
+
+```bash
+# Arch / CachyOS (standalone packages)
+sudo pacman -S --needed mpd mpc rmpc python ffmpeg curl jq
+```
+
+### Restore Commands
+
+**1. Full Dotfiles Restore (post-format recovery):**
+
+```bash
+git clone https://github.com/LaithAbuzaid/.dotfiles.git ~/dotfiles
+cd ~/dotfiles
+
+# Desktop PC (Hyprland + Waybar + rmpc/mpd + AULA F75 / mouse binds):
+./install.sh --all --profile desktop
+
+# Configs only without reinstalling packages:
+./install.sh --user-only --profile desktop
+```
+
+**2. Standalone `rmpc` + `mpd`-Only Restore (any Linux machine, zero Hyprland/Waybar):**
+
+```bash
+git clone https://github.com/LaithAbuzaid/.dotfiles.git ~/dotfiles
+cd ~/dotfiles
+
+# Main PC (auto-detects ~/Games_HDD1/MainMusicFolder/Music):
+./scripts/restore-mpd-rmpc.sh
+# or via install.sh:
+./install.sh --mpd-rmpc
+
+# Any other Linux machine with custom music folder & theme:
+./scripts/restore-mpd-rmpc.sh --music-dir ~/Music --theme catppuccin-mocha
+```
+
+- Automatically backs up existing `~/.config/mpd` and `~/.config/rmpc` files to `~/.dotfiles-mpd-rmpc-backup-<timestamp>/`.
+- Never mutates tracked repository files; renders `~/.config/mpd/mpd.conf`, `~/.config/rmpc/config.ron`, scripts, and the chosen `hypr-active.ron` fallback cleanly for the target `$HOME` and `--music-dir`.
+- Enables/restarts `systemctl --user mpd.service` when `systemd --user` is active (or pass `--no-systemd`), and syncs `Calm`/`Headrape`/`JapaneseSongs`/`MixOfAll` playlists automatically if those folders exist (or pass `--no-sync`).
 
 ---
 

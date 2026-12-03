@@ -77,12 +77,13 @@
     },
     "custom/media": {
       "exec": "~/.config/hypr/scripts/media-status.sh",
-      "interval": 5,
+      "interval": 2,
+      "signal": 11,
       "return-type": "json",
       "on-click": "~/.config/hypr/scripts/media-popover.py",
-      "on-click-right": "playerctl play-pause",
-      "on-scroll-up": "playerctl next",
-      "on-scroll-down": "playerctl previous"
+      "on-click-right": "~/.config/hypr/scripts/media-status.sh --action play-pause",
+      "on-scroll-up": "~/.config/hypr/scripts/media-status.sh --action next",
+      "on-scroll-down": "~/.config/hypr/scripts/media-status.sh --action previous"
     },
     "hyprland/language": {
       "format": "{}",
@@ -204,12 +205,13 @@
     },
     "custom/media": {
       "exec": "~/.config/hypr/scripts/media-status.sh 44",
-      "interval": 5,
+      "interval": 2,
+      "signal": 11,
       "return-type": "json",
       "on-click": "~/.config/hypr/scripts/media-popover.py",
-      "on-click-right": "playerctl play-pause",
-      "on-scroll-up": "playerctl next",
-      "on-scroll-down": "playerctl previous"
+      "on-click-right": "~/.config/hypr/scripts/media-status.sh --action play-pause",
+      "on-scroll-up": "~/.config/hypr/scripts/media-status.sh --action next",
+      "on-scroll-down": "~/.config/hypr/scripts/media-status.sh --action previous"
     },
     "clock": {
       "format": "{:%H:%M · %a %d %b}",

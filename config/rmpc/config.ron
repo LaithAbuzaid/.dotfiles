@@ -6,7 +6,11 @@
     password: None,
     theme: "hypr-active",
     cache_dir: None,
-    on_song_change: None,
+    lyrics_dir: "__HOME__/.local/share/rmpc/lyrics",
+    enable_lyrics_index: true,
+    enable_lyrics_hot_reload: true,
+    on_song_change: ["__HOME__/.config/rmpc/scripts/fetch-lyrics.sh"],
+    exec_on_song_change_at_start: true,
     volume_step: 5,
     max_fps: 30,
     scrolloff: 0,
@@ -14,7 +18,6 @@
     enable_mouse: true,
     scroll_amount: 1,
     enable_config_hot_reload: true,
-    enable_lyrics_hot_reload: false,
     status_update_interval_ms: 1000,
     rewind_to_start_sec: None,
     keep_state_on_song_change: true,
@@ -32,6 +35,7 @@
         horizontal_align: Center,
     ),
     keybinds: (
+        clear: true,
         global: {
             "q":          Quit,
             "?":          ShowHelp,
@@ -58,15 +62,28 @@
             "<S-Tab>":    PreviousTab,
             "gT":         PreviousTab,
             "1":          SwitchToTab("Queue"),
-            "2":          SwitchToTab("Directories"),
-            "3":          SwitchToTab("Artists"),
-            "4":          SwitchToTab("Album Artists"),
-            "5":          SwitchToTab("Albums"),
-            "6":          SwitchToTab("Playlists"),
-            "7":          SwitchToTab("Search"),
+            "2":          SwitchToTab("Playlists"),
+            "3":          SwitchToTab("Lyrics"),
+            "4":          SwitchToTab("Directories"),
             "<C-u>":      Update,
             "<C-U>":      Rescan,
-            "R":          AddRandom,
+            "R":          ExternalCommand(
+                              command: ["__HOME__/.config/rmpc/scripts/sync-playlists.sh"],
+                              description: "Check for change in playlists",
+                          ),
+            "r":          ExternalCommand(
+                              command: ["__HOME__/.config/rmpc/scripts/sync-playlists.sh"],
+                              description: "Check for change in playlists",
+                          ),
+            "L":          ExternalCommand(
+                              command: ["__HOME__/.config/rmpc/scripts/fetch-lyrics.sh", "--force"],
+                              description: "Refetch synced lyrics for current track",
+                          ),
+            "gR":         AddRandom,
+            "a":          ExternalCommand(
+                              command: ["__HOME__/.config/rmpc/scripts/rmpc-play-shuffled.sh"],
+                              description: "Replace queue, shuffle, and play",
+                          ),
         },
         navigation: {
             "<C-c>":      Close,
@@ -103,8 +120,7 @@
             "/":          EnterSearch,
             "n":          NextResult,
             "N":          PreviousResult,
-            "a":          Add,
-            "A":          AddAll,
+            "A":          Add,
             "D":          Delete,
             "<C-r>":      Rename,
             "i":          FocusInput,
@@ -112,7 +128,6 @@
             "<C-z>":      ContextMenu(),
             "<C-s>s":     Save(kind: Modal(all: false, duplicates_strategy: Ask)),
             "<C-s>a":     Save(kind: Modal(all: true, duplicates_strategy: Ask)),
-            "r":          Rate(),
         },
         queue: {
             "d":          Delete,
@@ -137,11 +152,6 @@
             (value: "genre",       label: "Genre"),
         ],
     ),
-    artists: (
-        album_display_mode: SplitByDate,
-        album_sort_by: Date,
-        album_date_tags: [Date],
-    ),
     tabs: [
         (
             name: "Queue",
@@ -149,7 +159,7 @@
                 direction: Horizontal,
                 panes: [
                     (
-                        size: "35%",
+                        size: "32%",
                         pane: Split(
                             direction: Vertical,
                             panes: [
@@ -157,125 +167,154 @@
                                     size: "100%",
                                     borders: "LEFT | RIGHT | TOP",
                                     border_symbols: Rounded,
-                                    pane: Pane(AlbumArt)
+                                    pane: Pane(AlbumArt),
                                 ),
                                 (
                                     size: "7",
                                     borders: "ALL",
-                                    border_symbols: Inherited(parent: Rounded, top_left: "├", top_right: "┤",),
-                                    border_title: [(kind: Text(" Lyrics "))],
+                                    border_symbols: Inherited(parent: Rounded, top_left: "├", top_right: "┤"),
+                                    border_title: [(kind: Text(" 󰲹 Lyrics "), style: (modifiers: "Bold"))],
                                     border_title_alignment: Right,
-                                    pane: Pane(Lyrics)
+                                    pane: Pane(Lyrics),
                                 ),
                             ],
                         ),
-                    ), 
+                    ),
                     (
-                        size: "65%",
+                        size: "68%",
                         pane: Split(
                             direction: Vertical,
                             panes: [
                                 (
-                                    size: "3",
-                                    borders: "ALL",
-                                    border_symbols: Inherited(parent: Rounded, bottom_left: "├", bottom_right: "┤",),
+                                    size: "2",
+                                    borders: "LEFT | RIGHT | TOP",
+                                    border_symbols: Rounded,
+                                    border_title: [(kind: Text(" 󰲹 Queue "), style: (modifiers: "Bold"))],
                                     pane: Split(
                                         direction: Horizontal,
                                         panes: [
-                                            (
-                                                size: "1",
-                                                pane: Pane(Empty())
-                                            ),
-                                            (
-                                                size: "100%",
-                                                pane: Pane(QueueHeader())
-                                            ),
-                                        ]
-                                    )
+                                            (size: "1", pane: Pane(Empty())),
+                                            (size: "100%", pane: Pane(QueueHeader())),
+                                        ],
+                                    ),
                                 ),
                                 (
                                     size: "100%",
-                                    borders: "LEFT | RIGHT | BOTTOM",
-                                    border_symbols: Rounded,
+                                    borders: "ALL",
+                                    border_symbols: Inherited(parent: Rounded, top_left: "├", top_right: "┤"),
                                     pane: Split(
                                         direction: Horizontal,
                                         panes: [
-                                            (
-                                                size: "1",
-                                                pane: Pane(Empty())
-                                            ),
-                                            (
-                                                size: "100%",
-                                                pane: Pane(Queue)
-                                            ),
-                                        ]
-                                    )
+                                            (size: "1", pane: Pane(Empty())),
+                                            (size: "100%", pane: Pane(Queue)),
+                                        ],
+                                    ),
                                 ),
                             ],
-                        )
+                        ),
+                    ),
+                ],
+            ),
+        ),
+        (
+            name: "Playlists",
+            pane: Split(
+                direction: Vertical,
+                panes: [
+                    (
+                        size: "100%",
+                        borders: "ALL",
+                        border_symbols: Rounded,
+                        border_title: [
+                            (kind: Text(" 󰲸 Playlists "), style: (modifiers: "Bold")),
+                            (kind: Text("│ "), style: (modifiers: "Dim")),
+                            (kind: Text(" R "), style: (modifiers: "Bold | Reversed")),
+                            (kind: Text(" Check for change in playlists ")),
+                        ],
+                        pane: Pane(Playlists),
+                    ),
+                ],
+            ),
+        ),
+        (
+            name: "Lyrics",
+            pane: Split(
+                direction: Horizontal,
+                panes: [
+                    (
+                        size: "34%",
+                        pane: Split(
+                            direction: Vertical,
+                            panes: [
+                                (
+                                    size: "100%",
+                                    borders: "LEFT | RIGHT | TOP",
+                                    border_symbols: Rounded,
+                                    pane: Pane(AlbumArt),
+                                ),
+                                (
+                                    size: "5",
+                                    borders: "ALL",
+                                    border_symbols: Inherited(parent: Rounded, top_left: "├", top_right: "┤"),
+                                    border_title: [(kind: Text(" Now Playing "), style: (modifiers: "Bold"))],
+                                    pane: Split(
+                                        direction: Vertical,
+                                        panes: [
+                                            (size: "1", pane: Component("title")),
+                                            (size: "1", pane: Component("artist_and_album")),
+                                            (
+                                                size: "1",
+                                                pane: Pane(Property(
+                                                    content: [
+                                                        (kind: Property(Status(Elapsed))),
+                                                        (kind: Text(" / "), style: (modifiers: "Dim")),
+                                                        (kind: Property(Status(Duration))),
+                                                        (kind: Group([
+                                                            (kind: Text(" · "), style: (modifiers: "Dim")),
+                                                            (kind: Property(Status(Bitrate)), style: (modifiers: "Dim")),
+                                                            (kind: Text(" kbps"), style: (modifiers: "Dim")),
+                                                        ])),
+                                                    ],
+                                                    align: Center,
+                                                )),
+                                            ),
+                                        ],
+                                    ),
+                                ),
+                            ],
+                        ),
+                    ),
+                    (
+                        size: "66%",
+                        borders: "ALL",
+                        border_symbols: Rounded,
+                        border_title: [
+                            (kind: Text(" 󰲹 Lyrics "), style: (modifiers: "Bold")),
+                            (kind: Text("│ "), style: (modifiers: "Dim")),
+                            (kind: Text(" L "), style: (modifiers: "Bold | Reversed")),
+                            (kind: Text(" Refetch ")),
+                        ],
+                        pane: Pane(Lyrics),
                     ),
                 ],
             ),
         ),
         (
             name: "Directories",
-            borders: "ALL",
-            border_symbols: Rounded,
             pane: Split(
-                size: "100%",
                 direction: Vertical,
-                panes: [(pane: Pane(Directories), size: "100%", borders: "ALL", border_symbols: Rounded)],
-            )
-        ),
-        (
-            name: "Artists",
-            borders: "ALL",
-            border_symbols: Rounded,
-            pane: Split(
-                size: "100%",
-                direction: Vertical,
-                panes: [(pane: Pane(Artists), size: "100%", borders: "ALL", border_symbols: Rounded)],
-            )
-        ),
-        (
-            name: "Album Artists",
-            borders: "ALL",
-            border_symbols: Rounded,
-            pane: Split(
-                size: "100%",
-                direction: Vertical,
-                panes: [(pane: Pane(AlbumArtists), size: "100%", borders: "ALL", border_symbols: Rounded)],
-            )
-        ),
-        (
-            name: "Albums",
-            borders: "ALL",
-            border_symbols: Rounded,
-            pane: Split(
-                size: "100%",
-                direction: Vertical,
-                panes: [(pane: Pane(Albums), size: "100%", borders: "ALL", border_symbols: Rounded)],
-            )
-        ),
-        (
-            name: "Playlists",
-            borders: "ALL",
-            border_symbols: Rounded,
-            pane: Split(
-                size: "100%",
-                direction: Vertical,
-                panes: [(pane: Pane(Playlists), size: "100%", borders: "ALL", border_symbols: Rounded)],
-            )
-        ),
-        (
-            name: "Search",
-            borders: "ALL",
-            border_symbols: Rounded,
-            pane: Split(
-                size: "100%",
-                direction: Vertical,
-                panes: [(pane: Pane(Search), size: "100%", borders: "ALL", border_symbols: Rounded)],
-            )
+                panes: [
+                    (
+                        size: "100%",
+                        borders: "ALL",
+                        border_symbols: Rounded,
+                        border_title: [
+                            (kind: Text(" 󰉋 Library "), style: (modifiers: "Bold")),
+                        ],
+                        pane: Pane(Directories),
+                    ),
+                ],
+            ),
         ),
     ],
 )

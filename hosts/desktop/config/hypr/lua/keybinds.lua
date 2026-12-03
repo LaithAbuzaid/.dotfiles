@@ -102,7 +102,7 @@ hl.bind("XF86AudioMute",         hl.dsp.exec_cmd("swayosd-client --output-volume
 hl.bind("XF86AudioMicMute",      hl.dsp.exec_cmd("swayosd-client --input-volume mute-toggle"),   { locked = true, submap_universal = true })
 hl.bind("XF86AudioPlay",         hl.dsp.exec_cmd("playerctl play-pause"),                        { locked = true, submap_universal = true })
 hl.bind("XF86AudioPause",        hl.dsp.exec_cmd("playerctl play-pause"),                        { locked = true, submap_universal = true })
-hl.bind("XF86AudioNext",         hl.dsp.exec_cmd("playerctl next"),                              { locked = true, submap_universal = true })
+hl.bind("XF86AudioNext",         hl.dsp.exec_cmd(scripts .. "/mpd-control.sh next"),             { locked = true, submap_universal = true, bypass = true, description = "MPD: Next Track" })
 hl.bind("XF86AudioPrev",         hl.dsp.exec_cmd("playerctl previous"),                          { locked = true, submap_universal = true })
 
 -- Type-to-Search Rofi on Empty Workspaces (auto-managed by empty-workspace-submap.py)
@@ -135,7 +135,7 @@ hl.bind("F12", hl.dsp.global("discord:discord-toggle-go-live-streaming"), { subm
 
 
 
--- AULA F75 Knob (Spotify Only: KEY_F14=code:192, KEY_F15=code:193, KEY_F16=code:194)
-hl.bind("code:193", hl.dsp.exec_cmd("playerctl -p spotify volume 0.02+"), { submap_universal = true, bypass = true, description = "Spotify: Volume Up" })
-hl.bind("code:192", hl.dsp.exec_cmd("playerctl -p spotify volume 0.02-"), { submap_universal = true, bypass = true, description = "Spotify: Volume Down" })
-hl.bind("code:194", hl.dsp.exec_cmd("playerctl -p spotify play-pause"),   { submap_universal = true, bypass = true, description = "Spotify: Play/Pause" })
+-- AULA F75 Knob (MPD / rmpc Only: KEY_F14=code:192, KEY_F15=code:193, KEY_F16=code:194)
+hl.bind("code:193", hl.dsp.exec_cmd(scripts .. "/mpd-control.sh up"),     { submap_universal = true, bypass = true, description = "MPD: Volume Up" })
+hl.bind("code:192", hl.dsp.exec_cmd(scripts .. "/mpd-control.sh down"),   { submap_universal = true, bypass = true, description = "MPD: Volume Down" })
+hl.bind("code:194", hl.dsp.exec_cmd(scripts .. "/mpd-control.sh toggle"), { submap_universal = true, bypass = true, description = "MPD: Play/Pause" })

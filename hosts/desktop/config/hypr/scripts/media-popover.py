@@ -31,6 +31,12 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, GLibUnix, Gtk, GtkLayerShell, Pango
 from PIL import Image, ImageDraw, ImageOps
 
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+
+import media_backend
+
 RUNTIME_DIR = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
 PID_FILE = os.path.join(RUNTIME_DIR, "media-popover.pid")
 CACHE_DIR = os.path.expanduser("~/.cache/media-popover/art")
@@ -154,12 +160,14 @@ button.play-btn:disabled {
     color: @text_muted;
 }
 
-button.loop-btn {
+button.loop-btn,
+button.shuffle-btn {
     color: @text_muted;
     font-size: 13px;
 }
 
-button.loop-btn.loop-active {
+button.loop-btn.loop-active,
+button.shuffle-btn.shuffle-active {
     background-color: @border_inactive;
     border-color: @accent_primary;
     color: @accent_bright;
@@ -263,6 +271,42 @@ scale#seek-scale slider:hover {
 scale#seek-scale:disabled slider {
     background-color: @bg_overlay;
     border-color: @border_inactive;
+}
+
+#playlist-switcher {
+    margin-top: 2px;
+}
+
+button.playlist-btn {
+    background-color: @bg_elevated;
+    background-image: none;
+    color: @text_secondary;
+    border: 1px solid @border_inactive;
+    border-radius: 7px;
+    padding: 2px 8px;
+    min-height: 26px;
+    font-size: 11px;
+    font-weight: 600;
+    box-shadow: none;
+    text-shadow: none;
+}
+
+button.playlist-btn:hover {
+    background-color: @bg_overlay;
+    border-color: @accent_primary;
+    color: @text_primary;
+}
+
+button.playlist-btn.playlist-active {
+    background-color: @bg_overlay;
+    border-color: @accent_primary;
+    color: @accent_primary;
+}
+
+button.playlist-btn.playlist-active:hover {
+    background-color: @bg_selection;
+    border-color: @accent_bright;
+    color: @accent_bright;
 }
 """
 
@@ -435,6 +479,7 @@ class MediaPopover(Gtk.Window):
         self._current_art_url = ""
         self._art_token = 0
         self._active_player = ""
+        self._media = None
         self._syncing_volume = False
         self._vol_source = "mpris"
         self._vol_debounce_id = None
@@ -447,6 +492,10 @@ class MediaPopover(Gtk.Window):
         self._ignore_seek_poll_until = 0.0
         self._current_loop = "None"
         self._loop_supported = True
+        self._current_shuffle = False
+        self._shuffle_supported = False
+        self._switching_playlist = False
+        self._playlist_buttons = {}
 
         self._build_ui()
 
@@ -490,6 +539,7 @@ class MediaPopover(Gtk.Window):
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         card.set_name("popover-card")
         card.set_size_request(360, -1)
+        self.card = card
         card_event.add(card)
 
         # Top row: album art + metadata
@@ -584,10 +634,17 @@ class MediaPopover(Gtk.Window):
         self.dur_lbl.set_xalign(1.0)
         seek_row.pack_start(self.dur_lbl, False, False, 0)
 
-        # Controls row: Prev | Play/Pause | Next | Repeat
+        # Controls row: Shuffle | Prev | Play/Pause | Next | Repeat
         ctrl_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         ctrl_row.set_halign(Gtk.Align.CENTER)
         card.pack_start(ctrl_row, False, False, 0)
+
+        self.shuffle_btn = Gtk.Button(label="󰒟")
+        self.shuffle_btn.get_style_context().add_class("media-btn")
+        self.shuffle_btn.get_style_context().add_class("shuffle-btn")
+        self.shuffle_btn.set_tooltip_text("Shuffle: Off")
+        self.shuffle_btn.connect("clicked", self._on_toggle_shuffle)
+        ctrl_row.pack_start(self.shuffle_btn, False, False, 0)
 
         self.prev_btn = Gtk.Button(label="󰒮")
         self.prev_btn.get_style_context().add_class("media-btn")
@@ -635,6 +692,22 @@ class MediaPopover(Gtk.Window):
         self.vol_pct.set_xalign(1.0)
         vol_row.pack_start(self.vol_pct, False, False, 0)
 
+        # Compact MPD-only playlist switcher row
+        self.playlist_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.playlist_box.set_name("playlist-switcher")
+        self.playlist_box.set_homogeneous(True)
+        self.playlist_box.set_no_show_all(True)
+        card.pack_start(self.playlist_box, False, False, 0)
+
+        for label, pl_name in media_backend.SWITCHER_PLAYLISTS:
+            btn = Gtk.Button(label=label)
+            btn.get_style_context().add_class("playlist-btn")
+            btn.set_tooltip_text(f"Shuffle & play {pl_name}")
+            btn.connect("clicked", self._on_switch_playlist, pl_name)
+            btn.show()
+            self.playlist_box.pack_start(btn, True, True, 0)
+            self._playlist_buttons[pl_name] = btn
+
     def _on_backdrop_click(self, _widget, _event):
         self.close_app()
         return True
@@ -677,26 +750,86 @@ class MediaPopover(Gtk.Window):
         return False
 
     def _on_prev(self, _btn):
-        run_cmd(self._pctl("previous"))
+        if not self._media:
+            return
+        media_backend.perform_action("previous", media=self._media)
         self._schedule_quick_refresh()
 
     def _on_play_pause(self, _btn):
-        run_cmd(self._pctl("play-pause"))
+        if not self._media:
+            return
+        media_backend.perform_action("play-pause", media=self._media)
         self._schedule_quick_refresh()
 
     def _on_next(self, _btn):
-        run_cmd(self._pctl("next"))
+        if not self._media:
+            return
+        media_backend.perform_action("next", media=self._media)
+        self._schedule_quick_refresh()
+
+    def _on_toggle_shuffle(self, _btn):
+        if not self._media or not self._shuffle_supported:
+            return
+        nxt = not self._current_shuffle
+        if media_backend.perform_action("shuffle", nxt, media=self._media):
+            self._media["shuffle"] = nxt
+            self._apply_shuffle_ui(nxt, True)
         self._schedule_quick_refresh()
 
     def _on_cycle_loop(self, _btn):
-        if not self._loop_supported:
+        if not self._media or not self._loop_supported:
             return
         order = {"None": "Playlist", "Playlist": "Track", "Track": "None"}
         nxt = order.get(self._current_loop, "Playlist")
-        rc, _ = run_cmd(self._pctl("loop", nxt))
-        if rc == 0:
+        if media_backend.perform_action("loop", nxt, media=self._media):
             self._apply_loop_ui(nxt, True)
         self._schedule_quick_refresh()
+
+    def _on_switch_playlist(self, _btn, playlist_name):
+        if self._switching_playlist:
+            return
+        self._switching_playlist = True
+
+        def worker():
+            ok = False
+            try:
+                ok = media_backend.switch_playlist(playlist_name)
+            except Exception:
+                ok = False
+            GLib.idle_add(self._on_playlist_switched, playlist_name, ok)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_playlist_switched(self, _playlist_name, _ok):
+        self._switching_playlist = False
+        self._ignore_seek_poll_until = 0.0
+        self.refresh_state()
+        return False
+
+    def _update_playlist_ui(self, media):
+        is_mpd = bool(media is not None and media.get("backend") == "mpd")
+        was_visible = self.playlist_box.get_visible()
+        if not is_mpd:
+            if was_visible:
+                self.playlist_box.set_visible(False)
+                self.card.queue_resize()
+                self.queue_resize()
+            for btn in self._playlist_buttons.values():
+                btn.get_style_context().remove_class("playlist-active")
+            return
+
+        if not was_visible:
+            self.playlist_box.set_visible(True)
+            self.card.queue_resize()
+            self.queue_resize()
+
+        active_pl = media.get("active_playlist") or ""
+        for pl_name, btn in self._playlist_buttons.items():
+            ctx = btn.get_style_context()
+            if pl_name == active_pl:
+                ctx.add_class("playlist-active")
+            else:
+                ctx.remove_class("playlist-active")
 
     def _on_seek_press(self, _scale, _event):
         if not self._seekable:
@@ -739,11 +872,11 @@ class MediaPopover(Gtk.Window):
 
     def _commit_seek(self, target_sec):
         self._seek_debounce_id = None
-        if not self._seekable or self._duration_sec <= 0:
+        if not self._seekable or self._duration_sec <= 0 or not self._media:
             return False
         clamped = max(0.0, min(float(target_sec), self._duration_sec))
         self._ignore_seek_poll_until = time.monotonic() + 0.6
-        run_cmd(self._pctl("position", f"{clamped:.2f}"))
+        media_backend.perform_action("seek", clamped, media=self._media)
         return False
 
     def _update_seek_ui(self, has_player, pos_sec, duration_sec):
@@ -801,9 +934,11 @@ class MediaPopover(Gtk.Window):
 
     def _commit_volume(self, val):
         self._vol_debounce_id = None
-        if self._vol_source == "mpris":
-            rc, _ = run_cmd(self._pctl("volume", f"{val / 100.0:.3f}"))
-            if rc != 0:
+        if self._vol_source == "mpd" and self._media:
+            media_backend.perform_action("volume", val, media=self._media)
+        elif self._vol_source == "mpris" and self._media:
+            ok = media_backend.perform_action("volume", val, media=self._media)
+            if not ok:
                 self._vol_source = "wpctl"
                 run_cmd(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"])
                 run_cmd(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{val}%"])
@@ -825,10 +960,38 @@ class MediaPopover(Gtk.Window):
                 self.vol_icon.set_text("󰖀")
             else:
                 self.vol_icon.set_text("󰕾")
+        if source == "mpd-na":
+            self.vol_pct.set_text("N/A")
+            tip = "MPD Volume unavailable"
+            self.vol_icon.set_tooltip_text(tip)
+            self.vol_scale.set_tooltip_text(tip)
+            return
         self.vol_pct.set_text("Mute" if muted else f"{pct}%")
-        tip = "Player Volume (MPRIS)" if source == "mpris" else "System Volume (PipeWire)"
+        if source == "mpd":
+            tip = "Player Volume (MPD)"
+        elif source == "mpris":
+            tip = "Player Volume (MPRIS)"
+        else:
+            tip = "System Volume (PipeWire)"
         self.vol_icon.set_tooltip_text(tip)
         self.vol_scale.set_tooltip_text(f"{tip}: {pct}%")
+
+    def _apply_shuffle_ui(self, enabled, supported):
+        self._shuffle_supported = bool(supported)
+        self._current_shuffle = bool(enabled)
+        ctx = self.shuffle_btn.get_style_context()
+        ctx.remove_class("shuffle-active")
+        self.shuffle_btn.set_sensitive(self._shuffle_supported)
+        if not self._shuffle_supported:
+            self.shuffle_btn.set_label("󰒟")
+            self.shuffle_btn.set_tooltip_text("Shuffle not supported by player")
+            return
+        self.shuffle_btn.set_label("󰒟")
+        if self._current_shuffle:
+            ctx.add_class("shuffle-active")
+            self.shuffle_btn.set_tooltip_text("Shuffle: On (click to turn Off)")
+        else:
+            self.shuffle_btn.set_tooltip_text("Shuffle: Off (click to turn On)")
 
     def _apply_loop_ui(self, mode, supported):
         self._loop_supported = supported
@@ -862,6 +1025,61 @@ class MediaPopover(Gtk.Window):
 
         if not art_url:
             self.art_stack.set_visible_child_name("fallback")
+            return
+
+        if art_url.startswith("mpd://"):
+            rel_file = art_url[len("mpd://"):]
+            os.makedirs(CACHE_DIR, exist_ok=True)
+            digest = hashlib.sha256(art_url.encode("utf-8")).hexdigest()[:32]
+            cached_png = os.path.join(CACHE_DIR, f"{digest}.png")
+            if os.path.isfile(cached_png):
+                try:
+                    pix = GdkPixbuf.Pixbuf.new_from_file_at_scale(
+                        cached_png, ART_SIZE, ART_SIZE, False
+                    )
+                    self.art_image.set_from_pixbuf(pix)
+                    self.art_image.show()
+                    self.art_stack.set_visible_child_name("image")
+                    return
+                except Exception:
+                    pass
+
+            def mpd_art_worker():
+                tmp_raw = os.path.join(CACHE_DIR, f"{digest}.mpd.tmp")
+                try:
+                    if not media_backend.extract_mpd_art(rel_file, tmp_raw):
+                        GLib.idle_add(self._set_art_fallback, token)
+                        return
+                    with Image.open(tmp_raw) as im:
+                        im = im.convert("RGBA")
+                        im = ImageOps.fit(
+                            im, (ART_SIZE, ART_SIZE), method=Image.Resampling.LANCZOS
+                        )
+                        mask = Image.new("L", (ART_SIZE, ART_SIZE), 0)
+                        draw = ImageDraw.Draw(mask)
+                        draw.rounded_rectangle(
+                            (0, 0, ART_SIZE - 1, ART_SIZE - 1),
+                            radius=ART_RADIUS,
+                            fill=255,
+                        )
+                        alpha = im.getchannel("A")
+                        im.putalpha(
+                            Image.composite(
+                                alpha, Image.new("L", (ART_SIZE, ART_SIZE), 0), mask
+                            )
+                        )
+                        im.save(cached_png, "PNG")
+                    GLib.idle_add(self._set_cached_art, token, cached_png)
+                except Exception:
+                    GLib.idle_add(self._set_art_fallback, token)
+                finally:
+                    try:
+                        if os.path.exists(tmp_raw):
+                            os.unlink(tmp_raw)
+                    except OSError:
+                        pass
+
+            threading.Thread(target=mpd_art_worker, daemon=True).start()
             return
 
         if art_url.startswith("file://"):
@@ -936,11 +1154,18 @@ class MediaPopover(Gtk.Window):
                             os.unlink(tmp_dl)
                     except OSError:
                         pass
+                    GLib.idle_add(self._set_art_fallback, token)
 
             threading.Thread(target=worker, daemon=True).start()
             return
 
         self.art_stack.set_visible_child_name("fallback")
+
+    def _set_art_fallback(self, token):
+        if token != self._art_token:
+            return False
+        self.art_stack.set_visible_child_name("fallback")
+        return False
 
     def _set_cached_art(self, token, cached_png):
         if token != self._art_token:
@@ -956,17 +1181,14 @@ class MediaPopover(Gtk.Window):
             self.art_stack.set_visible_child_name("fallback")
         return False
 
-    def _read_volume(self, has_player):
-        if has_player:
-            rc, out = run_cmd(self._pctl("volume"))
-            if rc == 0 and out:
-                try:
-                    val = float(out)
-                    if 0.0 <= val <= 1.5:
-                        pct = max(0, min(100, int(round(val * 100))))
-                        return "mpris", pct, False
-                except ValueError:
-                    pass
+    def _read_volume(self, media):
+        if media and media["backend"] == "mpd":
+            vol = media.get("volume")
+            if vol is not None:
+                return "mpd", int(vol), False
+            return "mpd-na", 0, False
+        if media and media.get("volume") is not None:
+            return "mpris", int(media["volume"]), False
         rc, out = run_cmd(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"])
         if rc == 0 and out:
             m = re.search(r"Volume:\s*([0-9.]+)", out)
@@ -976,68 +1198,18 @@ class MediaPopover(Gtk.Window):
                 return "wpctl", pct, muted
         return "wpctl", 0, False
 
-    def _read_position_and_length(self, len_raw, pos_raw):
-        duration_sec = None
-        if len_raw:
-            try:
-                val_us = float(len_raw.strip())
-                if val_us > 0:
-                    duration_sec = val_us / 1_000_000.0
-            except ValueError:
-                pass
-
-        pos_sec = None
-        pos_rc, pos_out = run_cmd(self._pctl("position"))
-        if pos_rc == 0 and pos_out:
-            try:
-                val_s = float(pos_out.strip())
-                if val_s >= 0:
-                    pos_sec = val_s
-            except ValueError:
-                pass
-        if pos_sec is None and pos_raw:
-            try:
-                val_us = float(pos_raw.strip())
-                if val_us >= 0:
-                    pos_sec = val_us / 1_000_000.0
-            except ValueError:
-                pass
-        return pos_sec, duration_sec
-
     def refresh_state(self):
-        rc, meta_raw = run_cmd(
-            [
-                "playerctl",
-                "metadata",
-                "--format",
-                "{{playerInstance}}\t{{playerName}}\t{{status}}\t{{title}}\t{{artist}}\t{{album}}\t{{mpris:artUrl}}\t{{mpris:length}}\t{{position}}",
-            ]
-        )
+        media = media_backend.select_active_media(include_extras=True)
+        self._media = media
 
         st_ctx = self.status_lbl.get_style_context()
         st_ctx.remove_class("paused")
         st_ctx.remove_class("stopped")
 
-        has_player = rc == 0 and bool(meta_raw)
-        if has_player:
-            parts = meta_raw.split("\t")
-            while len(parts) < 9:
-                parts.append("")
-            (
-                player_inst,
-                player,
-                status,
-                title,
-                artist,
-                album,
-                art_url,
-                len_raw,
-                pos_raw,
-            ) = parts[:9]
-            self._active_player = (player_inst or player or "").strip()
-            player_label = (player or player_inst or "PLAYER").upper()
-            status_upper = (status or "STOPPED").upper()
-            self.status_lbl.set_text(f"{player_label} · {status_upper}")
+        if media is not None:
+            self._active_player = media["player_instance"]
+            status = media["status"]
+            self.status_lbl.set_text(f"{media['source_label']} · {status.upper()}")
             if status == "Paused":
                 st_ctx.add_class("paused")
                 self.play_btn.set_label("󰐊")
@@ -1047,44 +1219,51 @@ class MediaPopover(Gtk.Window):
                 st_ctx.add_class("stopped")
                 self.play_btn.set_label("󰐊")
 
-            self.title_lbl.set_text(title or "Unknown Track")
-            self.artist_lbl.set_text(artist or "Unknown Artist")
-            self.album_lbl.set_text(album or "")
+            self.title_lbl.set_text(media["title"] or "Unknown Track")
+            self.artist_lbl.set_text(media["artist"] or "Unknown Artist")
+            album = media.get("album") or ""
+            self.album_lbl.set_text(album)
             self.album_lbl.set_visible(bool(album))
 
             for btn in (self.prev_btn, self.play_btn, self.next_btn):
                 btn.set_sensitive(True)
 
-            loop_rc, loop_out = run_cmd(self._pctl("loop"))
-            if loop_rc == 0 and loop_out in ("None", "Playlist", "Track"):
-                self._apply_loop_ui(loop_out, True)
-            else:
-                self._apply_loop_ui("None", False)
+            self._apply_shuffle_ui(
+                media.get("shuffle", False), media.get("shuffle_supported", False)
+            )
+            self._apply_loop_ui(
+                media.get("loop", "None"), media.get("loop_supported", False)
+            )
 
-            pos_sec, duration_sec = self._read_position_and_length(len_raw, pos_raw)
-            self._update_seek_ui(True, pos_sec, duration_sec)
-            self._load_art(art_url)
+            self._update_seek_ui(
+                True, media.get("pos_sec"), media.get("duration_sec")
+            )
+            self._load_art(media.get("art_url") or "")
         else:
             self._active_player = ""
             st_ctx.add_class("stopped")
             self.status_lbl.set_text("NO ACTIVE MEDIA")
             self.title_lbl.set_text("Nothing Playing")
-            self.artist_lbl.set_text("Start Spotify or another MPRIS player")
+            self.artist_lbl.set_text("Start MPD (rmpc), Firefox, or Spotify")
             self.album_lbl.set_visible(False)
             self.play_btn.set_label("󰐊")
             for btn in (self.prev_btn, self.play_btn, self.next_btn):
                 btn.set_sensitive(False)
+            self._apply_shuffle_ui(False, False)
             self._apply_loop_ui("None", False)
             self._update_seek_ui(False, None, None)
             self._load_art("")
 
-        src, pct, muted = self._read_volume(has_player)
+        src, pct, muted = self._read_volume(media)
         self._vol_source = src
+        self.vol_scale.set_sensitive(src != "mpd-na")
         if time.monotonic() >= self._ignore_vol_poll_until:
             self._syncing_volume = True
             self.vol_scale.set_value(pct)
             self._syncing_volume = False
             self._update_vol_labels(pct, muted, src)
+
+        self._update_playlist_ui(media)
 
         return True
 

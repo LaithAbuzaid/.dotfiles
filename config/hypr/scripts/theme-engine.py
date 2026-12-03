@@ -733,10 +733,42 @@ def write_hyprpaper_conf(wallpaper_path: Path) -> None:
     atomic_write_text(CACHE_HOME / "current_wallpaper", f"{wallpaper_path}\n")
 
 
+def sync_rmpc_theme_files(palette: dict[str, Any], rmpc_ron: str) -> Path:
+    """Atomically update both the per-theme and active rmpc theme files."""
+    rmpc_themes_dir = CONFIG_HOME / "rmpc/themes"
+    theme_file = rmpc_themes_dir / f"{palette['id']}.ron"
+    active_file = rmpc_themes_dir / "hypr-active.ron"
+    atomic_write_text(theme_file, rmpc_ron)
+    atomic_write_text(active_file, rmpc_ron)
+    return active_file
+
+
+def reload_rmpc_theme(theme_path: Path) -> None:
+    """Push theme live to any running rmpc instance without blocking."""
+    if not (has_cmd("rmpc") and has_cmd("pgrep") and theme_path.is_file()):
+        return
+    chk = subprocess.run(
+        ["pgrep", "-x", "rmpc"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    if chk.returncode != 0:
+        return
+    subprocess.Popen(
+        ["rmpc", "remote", "set", "theme", str(theme_path)],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+
+
 def apply_stage1_files(
     palette: dict[str, Any], rendered: dict[str, str], wallpaper_path: Path, update_wall: bool
 ) -> None:
     atomic_write_text(CONFIG_HOME / "mako/config", rendered["mako-config"])
+    sync_rmpc_theme_files(palette, rendered["rmpc-theme.ron"])
     update_waybar_calendar(CONFIG_HOME / "waybar/config.jsonc", palette)
     if update_wall:
         write_hyprpaper_conf(wallpaper_path)
@@ -757,9 +789,7 @@ def apply_stage2_files(palette: dict[str, Any], rendered: dict[str, str]) -> Non
     atomic_write_text(
         CONFIG_HOME / "btop/themes/hypr-active.theme", rendered["hypr-active.theme"]
     )
-    atomic_write_text(
-        CONFIG_HOME / "rmpc/themes/hypr-active.ron", rendered["rmpc-theme.ron"]
-    )
+    sync_rmpc_theme_files(palette, rendered["rmpc-theme.ron"])
 
     # GTK2 / GTK3 / GTK4 / XSettings / Qt5ct / Qt6ct / KDE
     icon_theme = palette["papirus_icon_theme"]
@@ -1346,6 +1376,8 @@ def run_stage1_sweep(
             stderr=subprocess.DEVNULL,
             start_new_session=True,
         )
+
+    reload_rmpc_theme(CONFIG_HOME / "rmpc/themes/hypr-active.ron")
 
 
 def _sync_toolkit_and_desktop_hooks(palette: dict[str, Any]) -> None:
