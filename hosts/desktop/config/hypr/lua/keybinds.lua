@@ -105,6 +105,13 @@ hl.bind("XF86AudioPause",        hl.dsp.exec_cmd("playerctl play-pause"),       
 hl.bind("XF86AudioNext",         hl.dsp.exec_cmd(scripts .. "/mpd-control.sh next"),             { locked = true, submap_universal = true, bypass = true, description = "MPD: Next Track" })
 hl.bind("XF86AudioPrev",         hl.dsp.exec_cmd("playerctl previous"),                          { locked = true, submap_universal = true })
 
+-- Active-Window App Volume (hypr-appvol, 2% steps)
+hl.bind(mod .. " + ALT + mouse_down", hl.dsp.exec_cmd("hypr-appvol up"),   { submap_universal = true, description = "App Volume: Up (+2%)" })
+hl.bind(mod .. " + ALT + mouse_up",   hl.dsp.exec_cmd("hypr-appvol down"), { submap_universal = true, description = "App Volume: Down (-2%)" })
+hl.bind(mod .. " + ALT + Up",         hl.dsp.exec_cmd("hypr-appvol up"),   { repeating = true, submap_universal = true, description = "App Volume: Up (+2%)" })
+hl.bind(mod .. " + ALT + Down",       hl.dsp.exec_cmd("hypr-appvol down"), { repeating = true, submap_universal = true, description = "App Volume: Down (-2%)" })
+hl.bind(mod .. " + ALT + M",          hl.dsp.exec_cmd("hypr-appvol mute"), { submap_universal = true, description = "App Volume: Toggle Mute" })
+
 -- Type-to-Search Rofi on Empty Workspaces (auto-managed by empty-workspace-submap.py)
 hl.define_submap("empty", function()
     hl.bind("Escape", hl.dsp.submap("reset"))
