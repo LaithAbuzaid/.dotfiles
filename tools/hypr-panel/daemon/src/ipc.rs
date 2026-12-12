@@ -1,21 +1,22 @@
-//! Unix socket IPC server/client for instant toggle & streaming Waybar, plus Hyprland monitor IPC.
+//! Unix socket IPC server for `hypr-panel` and Hyprland active-monitor query.
 
-use crate::mpd;
-use crate::state::{format_waybar_json, runtime_dir};
+use crate::state::runtime_dir;
 use serde::Deserialize;
 use std::env;
 use std::fs;
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::FileTypeExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, SystemTime};
 
 pub enum DaemonRequest {
-    Toggle {
+    ToggleMedia {
+        reply: mpsc::SyncSender<()>,
+    },
+    ToggleAudio {
         reply: mpsc::SyncSender<()>,
     },
     ReloadTheme {
@@ -26,6 +27,11 @@ pub enum DaemonRequest {
         value: Option<String>,
         reply: mpsc::SyncSender<bool>,
     },
+    MpdHw {
+        cmd: String,
+        arg: Option<String>,
+        reply: mpsc::SyncSender<bool>,
+    },
     SwitchPlaylist {
         playlist: String,
         reply: mpsc::SyncSender<bool>,
@@ -33,7 +39,13 @@ pub enum DaemonRequest {
     StatusJson {
         reply: mpsc::SyncSender<String>,
     },
+    AudioJson {
+        reply: mpsc::SyncSender<String>,
+    },
     ThemeInfo {
+        reply: mpsc::SyncSender<String>,
+    },
+    LayoutInfo {
         reply: mpsc::SyncSender<String>,
     },
     WaybarOnce {
@@ -50,15 +62,14 @@ pub fn socket_path() -> PathBuf {
     let dir = runtime_dir();
     if dir == PathBuf::from("/tmp") {
         let uid = unsafe { libc::geteuid() };
-        dir.join(format!("hypr-media-{uid}.sock"))
+        dir.join(format!("hypr-panel-{uid}.sock"))
     } else {
-        dir.join("hypr-media.sock")
+        dir.join("hypr-panel.sock")
     }
 }
 
 pub fn cleanup_socket() {
-    let path = socket_path();
-    let _ = fs::remove_file(path);
+    let _ = fs::remove_file(socket_path());
 }
 
 pub fn start_ipc_server(tx: async_channel::Sender<DaemonRequest>) -> Result<(), String> {
@@ -66,7 +77,7 @@ pub fn start_ipc_server(tx: async_channel::Sender<DaemonRequest>) -> Result<(), 
     if path.exists() {
         if UnixStream::connect(&path).is_ok() {
             return Err(format!(
-                "hypr-media daemon already running on {}",
+                "hypr-panel daemon already running on {}",
                 path.display()
             ));
         }
@@ -118,9 +129,16 @@ fn handle_client(mut stream: UnixStream, tx: async_channel::Sender<DaemonRequest
     let arg2 = parts.next().map(str::trim).filter(|s| !s.is_empty());
 
     match verb {
-        "TOGGLE" => {
+        "TOGGLE_MEDIA" | "TOGGLE" => {
             let (reply, rx) = mpsc::sync_channel(1);
-            if tx.send_blocking(DaemonRequest::Toggle { reply }).is_ok() {
+            if tx.send_blocking(DaemonRequest::ToggleMedia { reply }).is_ok() {
+                let _ = rx.recv_timeout(Duration::from_secs(2));
+                let _ = stream.write_all(b"OK\n");
+            }
+        }
+        "TOGGLE_AUDIO" => {
+            let (reply, rx) = mpsc::sync_channel(1);
+            if tx.send_blocking(DaemonRequest::ToggleAudio { reply }).is_ok() {
                 let _ = rx.recv_timeout(Duration::from_secs(2));
                 let _ = stream.write_all(b"OK\n");
             }
@@ -148,6 +166,40 @@ fn handle_client(mut stream: UnixStream, tx: async_channel::Sender<DaemonRequest
                 let _ = stream.write_all(if ok { b"OK\n" } else { b"ERR\n" });
             }
         }
+        "MPD_VOL" => {
+            let (reply, rx) = mpsc::sync_channel(1);
+            if tx
+                .send_blocking(DaemonRequest::MpdHw {
+                    cmd: "vol".to_string(),
+                    arg: arg1.map(ToString::to_string),
+                    reply,
+                })
+                .is_ok()
+            {
+                let ok = rx.recv_timeout(Duration::from_secs(3)).unwrap_or(false);
+                let _ = stream.write_all(if ok { b"OK\n" } else { b"ERR\n" });
+            }
+        }
+        "MPD_TOGGLE" | "MPD_NEXT" | "MPD_PREV" => {
+            let cmd = match verb {
+                "MPD_TOGGLE" => "toggle",
+                "MPD_NEXT" => "next",
+                _ => "prev",
+            }
+            .to_string();
+            let (reply, rx) = mpsc::sync_channel(1);
+            if tx
+                .send_blocking(DaemonRequest::MpdHw {
+                    cmd,
+                    arg: None,
+                    reply,
+                })
+                .is_ok()
+            {
+                let ok = rx.recv_timeout(Duration::from_secs(4)).unwrap_or(false);
+                let _ = stream.write_all(if ok { b"OK\n" } else { b"ERR\n" });
+            }
+        }
         "SWITCH_PLAYLIST" => {
             let playlist = arg1.unwrap_or("").to_string();
             let (reply, rx) = mpsc::sync_channel(1);
@@ -168,9 +220,27 @@ fn handle_client(mut stream: UnixStream, tx: async_channel::Sender<DaemonRequest
                 let _ = stream.write_all(b"\n");
             }
         }
+        "AUDIO_JSON" => {
+            let (reply, rx) = mpsc::sync_channel(1);
+            if tx.send_blocking(DaemonRequest::AudioJson { reply }).is_ok()
+                && let Ok(json) = rx.recv_timeout(Duration::from_secs(2))
+            {
+                let _ = stream.write_all(json.as_bytes());
+                let _ = stream.write_all(b"\n");
+            }
+        }
         "THEME_INFO" => {
             let (reply, rx) = mpsc::sync_channel(1);
             if tx.send_blocking(DaemonRequest::ThemeInfo { reply }).is_ok()
+                && let Ok(json) = rx.recv_timeout(Duration::from_secs(2))
+            {
+                let _ = stream.write_all(json.as_bytes());
+                let _ = stream.write_all(b"\n");
+            }
+        }
+        "LAYOUT_INFO" => {
+            let (reply, rx) = mpsc::sync_channel(1);
+            if tx.send_blocking(DaemonRequest::LayoutInfo { reply }).is_ok()
                 && let Ok(json) = rx.recv_timeout(Duration::from_secs(2))
             {
                 let _ = stream.write_all(json.as_bytes());
@@ -198,207 +268,6 @@ fn handle_client(mut stream: UnixStream, tx: async_channel::Sender<DaemonRequest
         _ => {
             let _ = stream.write_all(b"ERR unknown command\n");
         }
-    }
-}
-
-fn send_request(cmd: &str) -> io::Result<String> {
-    let mut stream = UnixStream::connect(socket_path())?;
-    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(2)))?;
-    stream.write_all(cmd.as_bytes())?;
-    if !cmd.ends_with('\n') {
-        stream.write_all(b"\n")?;
-    }
-    stream.flush()?;
-    let mut resp = String::new();
-    stream.read_to_string(&mut resp)?;
-    Ok(resp)
-}
-
-fn ensure_daemon_started() -> bool {
-    let spawned = Command::new("systemctl")
-        .args(["--user", "start", "hypr-media.service"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success());
-
-    if !spawned {
-        if let Ok(exe) = env::current_exe() {
-            let _ = Command::new(exe)
-                .arg("daemon")
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn();
-        }
-    }
-
-    let path = socket_path();
-    for _ in 0..30 {
-        if UnixStream::connect(&path).is_ok() {
-            return true;
-        }
-        thread::sleep(Duration::from_millis(50));
-    }
-    false
-}
-
-pub fn client_toggle() -> i32 {
-    match send_request("TOGGLE") {
-        Ok(r) if r.trim() == "OK" => 0,
-        _ => {
-            if ensure_daemon_started()
-                && let Ok(r) = send_request("TOGGLE")
-                && r.trim() == "OK"
-            {
-                return 0;
-            }
-            1
-        }
-    }
-}
-
-pub fn client_reload_theme() -> i32 {
-    match send_request("RELOAD_THEME") {
-        Ok(r) if r.trim() == "OK" => 0,
-        _ => 1,
-    }
-}
-
-pub fn client_action(action: &str, value: Option<&str>) -> i32 {
-    let cmd = match value {
-        Some(v) if !v.is_empty() => format!("ACTION {action} {v}"),
-        _ => format!("ACTION {action}"),
-    };
-    if let Ok(r) = send_request(&cmd) {
-        return if r.trim() == "OK" { 0 } else { 1 };
-    }
-    // Fallback when daemon is not running: direct MPD action
-    if let Some(media) = mpd::fetch_mpd_state_once()
-        && mpd::perform_mpd_action(action, value, &media)
-    {
-        return 0;
-    }
-    1
-}
-
-pub fn client_switch_playlist(playlist: &str) -> i32 {
-    let cmd = format!("SWITCH_PLAYLIST {playlist}");
-    if let Ok(r) = send_request(&cmd) {
-        return if r.trim() == "OK" { 0 } else { 1 };
-    }
-    if mpd::switch_mpd_playlist(playlist) {
-        0
-    } else {
-        1
-    }
-}
-
-pub fn client_status_json() -> i32 {
-    if let Ok(resp) = send_request("STATUS_JSON") {
-        print!("{resp}");
-        return 0;
-    }
-    let mpd_only = mpd::fetch_mpd_state_once();
-    if let Ok(json) = serde_json::to_string_pretty(&mpd_only) {
-        println!("{json}");
-        return 0;
-    }
-    1
-}
-
-pub fn client_theme_info() -> i32 {
-    match send_request("THEME_INFO") {
-        Ok(resp) => {
-            print!("{resp}");
-            0
-        }
-        Err(e) => {
-            eprintln!("hypr-media daemon unavailable: {e}");
-            1
-        }
-    }
-}
-
-fn write_stdout_line(line: &str) -> bool {
-    let mut out = io::stdout().lock();
-    if out.write_all(line.as_bytes()).is_err() {
-        return false;
-    }
-    if !line.ends_with('\n') && out.write_all(b"\n").is_err() {
-        return false;
-    }
-    out.flush().is_ok()
-}
-
-pub fn client_waybar(max_len: usize, once: bool) -> i32 {
-    if once {
-        if let Ok(resp) = send_request(&format!("WAYBAR_ONCE {max_len}")) {
-            let trimmed = resp.trim();
-            if !trimmed.is_empty() {
-                println!("{trimmed}");
-                return 0;
-            }
-        }
-        let mpd_only = mpd::fetch_mpd_state_once();
-        println!("{}", format_waybar_json(mpd_only.as_ref(), max_len));
-        return 0;
-    }
-
-    let mut printed_anything = false;
-    let mut last_line = String::new();
-    let mut backoff_ms = 200u64;
-
-    loop {
-        match UnixStream::connect(socket_path()) {
-            Ok(mut stream) => {
-                let _ = stream.set_read_timeout(None);
-                let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
-                if stream
-                    .write_all(format!("WAYBAR {max_len}\n").as_bytes())
-                    .is_ok()
-                    && stream.flush().is_ok()
-                {
-                    backoff_ms = 200;
-                    let mut reader = BufReader::new(stream);
-                    let mut line = String::new();
-                    loop {
-                        line.clear();
-                        match reader.read_line(&mut line) {
-                            Ok(0) | Err(_) => break,
-                            Ok(_) => {
-                                let trimmed = line.trim();
-                                if trimmed.is_empty() {
-                                    continue;
-                                }
-                                if trimmed != last_line {
-                                    if !write_stdout_line(trimmed) {
-                                        return 0;
-                                    }
-                                    last_line = trimmed.to_string();
-                                    printed_anything = true;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            Err(_) => {
-                if !printed_anything {
-                    let stopped = format_waybar_json(None, max_len);
-                    if !write_stdout_line(&stopped) {
-                        return 0;
-                    }
-                    last_line = stopped;
-                    printed_anything = true;
-                }
-            }
-        }
-
-        thread::sleep(Duration::from_millis(backoff_ms));
-        backoff_ms = (backoff_ms * 2).min(1000);
     }
 }
 
@@ -442,7 +311,6 @@ fn find_hypr_socket() -> Option<PathBuf> {
     best.map(|(_, p)| p)
 }
 
-/// Query focused Hyprland monitor `(name, x, y)` directly via `.socket.sock` (zero subprocesses).
 pub fn focused_hyprland_monitor() -> Option<(String, i32, i32)> {
     let sock_path = find_hypr_socket()?;
     let mut stream = UnixStream::connect(sock_path).ok()?;

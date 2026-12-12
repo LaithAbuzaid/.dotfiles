@@ -1,53 +1,44 @@
-//! Resident GTK4 + gtk4-layer-shell media popover, event loop, Waybar broadcaster, and RAM art cache.
+//! Resident GTK4 + gtk4-layer-shell Media & Audio Popovers, event-driven Waybar broadcaster, and RAM art cache.
 
+use crate::art::{self, ART_PX, DecodedRgba};
+use crate::audio::{AudioBackend, AudioCmd, AudioSnapshot, OutputDevice};
 use crate::ipc::{self, DaemonRequest};
 use crate::mpd;
-use crate::mpris::{self, MprisMonitor};
+use crate::mpris::MprisMonitor;
 use crate::state::{
     Backend, LoopMode, MediaState, PlaybackStatus, SWITCHER_PLAYLISTS, format_timestamp,
     format_waybar_json, select_active_media,
 };
 use crate::theme::ThemeManager;
-use gdk_pixbuf::prelude::*;
 use gtk4::gdk;
 use gtk4::gio;
 use gtk4::glib;
 use gtk4::pango;
 use gtk4::prelude::*;
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
+use serde::Serialize;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
-use std::fs;
 use std::io::Write;
 use std::os::unix::net::UnixStream;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::rc::Rc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-const ART_SIZE: i32 = 82;
-const ART_DECODE_MAX: i32 = 164;
 const ART_CACHE_CAP: usize = 16;
 
 enum InternalEvent {
     MpdUpdated(Option<MediaState>),
+    AudioUpdated(AudioSnapshot),
     ArtDecoded {
         token: u64,
         url: String,
-        img: Option<DecodedArt>,
+        img: Option<DecodedRgba>,
     },
     PlaylistSwitched,
     ActionCompleted,
     Shutdown,
-}
-
-struct DecodedArt {
-    bytes: glib::Bytes,
-    has_alpha: bool,
-    bits_per_sample: i32,
-    width: i32,
-    height: i32,
-    rowstride: i32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -55,7 +46,7 @@ enum VolumeSource {
     Mpd,
     MpdNa,
     Mpris,
-    Wpctl,
+    Pulse,
 }
 
 struct WaybarSubscriber {
@@ -64,15 +55,32 @@ struct WaybarSubscriber {
     last_sent: String,
 }
 
+#[derive(Serialize)]
+struct LayoutInfo {
+    media_visible: bool,
+    media_card_w: i32,
+    media_card_h: i32,
+    art_frame_w: i32,
+    art_frame_h: i32,
+    art_image_w: i32,
+    art_image_h: i32,
+    audio_visible: bool,
+    audio_card_w: i32,
+    audio_card_h: i32,
+}
+
 struct AppState {
     _hold: gio::ApplicationHoldGuard,
-    window: gtk4::ApplicationWindow,
     theme: ThemeManager,
     mpris: MprisMonitor,
+    audio: AudioBackend,
 
-    // Widgets
+    // Media Window & Widgets
+    media_window: gtk4::ApplicationWindow,
+    media_card: gtk4::Box,
+    art_frame: gtk4::Box,
     art_stack: gtk4::Stack,
-    art_picture: gtk4::Picture,
+    art_image: gtk4::Image,
     status_lbl: gtk4::Label,
     title_lbl: gtk4::Label,
     artist_lbl: gtk4::Label,
@@ -92,12 +100,24 @@ struct AppState {
     playlist_box: gtk4::Box,
     playlist_buttons: HashMap<String, gtk4::Button>,
 
-    // Media & UI state
+    // Audio Window & Widgets
+    audio_window: gtk4::ApplicationWindow,
+    audio_card: gtk4::Box,
+    audio_mic_btn: gtk4::Button,
+    audio_mute_btn: gtk4::Button,
+    audio_vol_scale: gtk4::Scale,
+    audio_vol_pct: gtk4::Label,
+    audio_sinks_box: gtk4::Box,
+    audio_last_sig: Vec<(String, String, &'static str, bool)>,
+
+    // Backends & State
     mpd_media: Option<MediaState>,
     mpris_players: Vec<MediaState>,
     active_media: Option<MediaState>,
+    audio_snap: AudioSnapshot,
     waybar_subs: Vec<WaybarSubscriber>,
 
+    // Media slider guards
     vol_source: VolumeSource,
     syncing_volume: Rc<Cell<bool>>,
     vol_debounce_src: Option<glib::SourceId>,
@@ -110,6 +130,11 @@ struct AppState {
     seek_debounce_src: Option<glib::SourceId>,
     ignore_seek_poll_until: Instant,
 
+    // Audio slider guards
+    syncing_audio_vol: Rc<Cell<bool>>,
+    audio_vol_debounce_src: Option<glib::SourceId>,
+    ignore_audio_poll_until: Instant,
+
     current_loop: LoopMode,
     loop_supported: bool,
     current_shuffle: bool,
@@ -118,7 +143,7 @@ struct AppState {
 
     current_art_url: String,
     art_token: u64,
-    art_cache: VecDeque<(String, gdk::Texture)>,
+    art_cache: VecDeque<(String, gdk::MemoryTexture)>,
 
     tick_src: Option<glib::SourceId>,
     internal_tx: async_channel::Sender<InternalEvent>,
@@ -147,114 +172,57 @@ fn find_gdk_monitor(name: &str, fx: i32, fy: i32) -> Option<gdk::Monitor> {
     fallback_geo
 }
 
-fn decode_image_bytes(raw: &[u8]) -> Option<DecodedArt> {
-    if raw.is_empty() {
-        return None;
+fn configure_layer_window(win: &gtk4::ApplicationWindow, namespace: &str) {
+    win.init_layer_shell();
+    win.set_namespace(Some(namespace));
+    win.set_layer(Layer::Top);
+    win.set_exclusive_zone(0);
+    win.set_keyboard_mode(KeyboardMode::OnDemand);
+    for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
+        win.set_anchor(edge, true);
     }
-    let loader = gdk_pixbuf::PixbufLoader::new();
-    loader.write(raw).ok()?;
-    loader.close().ok()?;
-    let mut pix = loader.pixbuf()?;
-
-    let w = pix.width();
-    let h = pix.height();
-    let min_dim = w.min(h);
-    if min_dim > ART_DECODE_MAX && w > 0 && h > 0 {
-        let scale = ART_DECODE_MAX as f64 / min_dim as f64;
-        let tw = ((w as f64 * scale).round() as i32).clamp(1, 512);
-        let th = ((h as f64 * scale).round() as i32).clamp(1, 512);
-        if let Some(scaled) = pix.scale_simple(tw, th, gdk_pixbuf::InterpType::Bilinear) {
-            pix = scaled;
-        }
-    }
-
-    let bytes = pix.read_pixel_bytes();
-    Some(DecodedArt {
-        bytes,
-        has_alpha: pix.has_alpha(),
-        bits_per_sample: pix.bits_per_sample(),
-        width: pix.width(),
-        height: pix.height(),
-        rowstride: pix.rowstride(),
-    })
-}
-
-fn decode_url_to_art(art_url: &str) -> Option<DecodedArt> {
-    if let Some(rel_file) = art_url.strip_prefix("mpd://") {
-        let raw = mpd::fetch_mpd_cover_bytes(rel_file)?;
-        return decode_image_bytes(&raw);
-    }
-    if let Some(path_raw) = art_url.strip_prefix("file://") {
-        let decoded = percent_decode(path_raw);
-        let raw = fs::read(decoded).ok()?;
-        return decode_image_bytes(&raw);
-    }
-    if art_url.starts_with("http://") || art_url.starts_with("https://") {
-        let out = Command::new("curl")
-            .args([
-                "-fsSL",
-                "--max-time",
-                "6",
-                "-A",
-                "waybar-media-popover/1.0",
-                art_url,
-            ])
-            .output()
-            .ok()?;
-        if out.status.success() {
-            return decode_image_bytes(&out.stdout);
-        }
-    }
-    None
-}
-
-fn percent_decode(input: &str) -> String {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            let h1 = (bytes[i + 1] as char).to_digit(16);
-            let h2 = (bytes[i + 2] as char).to_digit(16);
-            if let (Some(a), Some(b)) = (h1, h2) {
-                out.push(((a << 4) | b) as u8);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 impl AppState {
-    fn is_visible(&self) -> bool {
-        self.window.is_visible()
+    fn is_media_visible(&self) -> bool {
+        self.media_window.is_visible()
     }
 
-    fn hide_popover_rc(state_rc: &Rc<RefCell<Self>>) {
-        let (window, was_visible) = {
+    fn is_audio_visible(&self) -> bool {
+        self.audio_window.is_visible()
+    }
+
+    fn hide_media_rc(state_rc: &Rc<RefCell<Self>>) {
+        let (win, was_visible) = {
             let mut st = state_rc.borrow_mut();
             st.seeking_drag.set(false);
             st.stop_ticker();
-            (st.window.clone(), st.window.is_visible())
+            (st.media_window.clone(), st.media_window.is_visible())
         };
         if was_visible {
-            window.set_visible(false);
+            win.set_visible(false);
         }
     }
 
-    fn show_popover_rc(state_rc: &Rc<RefCell<Self>>) {
-        let window = {
+    fn hide_audio_rc(state_rc: &Rc<RefCell<Self>>) {
+        let (win, was_visible) = {
+            let st = state_rc.borrow();
+            (st.audio_window.clone(), st.audio_window.is_visible())
+        };
+        if was_visible {
+            win.set_visible(false);
+        }
+    }
+
+    fn show_media_rc(state_rc: &Rc<RefCell<Self>>) {
+        Self::hide_audio_rc(state_rc);
+        let win = {
             let mut st = state_rc.borrow_mut();
             if let Some((name, fx, fy)) = ipc::focused_hyprland_monitor()
                 && let Some(mon) = find_gdk_monitor(&name, fx, fy)
             {
-                st.window.set_monitor(Some(&mon));
+                st.media_window.set_monitor(Some(&mon));
             }
-
-            // Refresh active backend position on open so elapsed timestamp is exact.
             if let Some(active) = &st.active_media {
                 match active.backend {
                     Backend::Mpd => {
@@ -264,25 +232,45 @@ impl AppState {
                             let _ = tx.send_blocking(InternalEvent::MpdUpdated(mpd_st));
                         });
                     }
-                    Backend::Mpris => {
-                        st.mpris.refresh_all();
-                    }
+                    Backend::Mpris => st.mpris.refresh_all(),
                 }
             }
-
-            st.sync_ui();
-            st.window.clone()
+            st.sync_media_ui();
+            st.media_window.clone()
         };
-        window.present();
+        win.present();
         Self::ensure_ticker_with_rc(state_rc);
     }
 
-    fn toggle_popover_rc(state_rc: &Rc<RefCell<Self>>) {
-        let visible = state_rc.borrow().is_visible();
-        if visible {
-            Self::hide_popover_rc(state_rc);
+    fn show_audio_rc(state_rc: &Rc<RefCell<Self>>) {
+        Self::hide_media_rc(state_rc);
+        let win = {
+            let mut st = state_rc.borrow_mut();
+            if let Some((name, fx, fy)) = ipc::focused_hyprland_monitor()
+                && let Some(mon) = find_gdk_monitor(&name, fx, fy)
+            {
+                st.audio_window.set_monitor(Some(&mon));
+            }
+            st.audio.send(AudioCmd::Refresh);
+            st.sync_audio_ui(state_rc);
+            st.audio_window.clone()
+        };
+        win.present();
+    }
+
+    fn toggle_media_rc(state_rc: &Rc<RefCell<Self>>) {
+        if state_rc.borrow().is_media_visible() {
+            Self::hide_media_rc(state_rc);
         } else {
-            Self::show_popover_rc(state_rc);
+            Self::show_media_rc(state_rc);
+        }
+    }
+
+    fn toggle_audio_rc(state_rc: &Rc<RefCell<Self>>) {
+        if state_rc.borrow().is_audio_visible() {
+            Self::hide_audio_rc(state_rc);
+        } else {
+            Self::show_audio_rc(state_rc);
         }
     }
 
@@ -295,18 +283,16 @@ impl AppState {
     fn ensure_ticker_with_rc(state_rc: &Rc<RefCell<Self>>) {
         let should_run = {
             let st = state_rc.borrow();
-            st.is_visible()
+            st.is_media_visible()
                 && st
                     .active_media
                     .as_ref()
                     .is_some_and(|m| m.status == PlaybackStatus::Playing)
         };
-
         if !should_run {
             state_rc.borrow_mut().stop_ticker();
             return;
         }
-
         if state_rc.borrow().tick_src.is_some() {
             return;
         }
@@ -317,7 +303,7 @@ impl AppState {
                 return glib::ControlFlow::Break;
             };
             let mut st = rc.borrow_mut();
-            if !st.is_visible()
+            if !st.is_media_visible()
                 || st
                     .active_media
                     .as_ref()
@@ -357,11 +343,10 @@ impl AppState {
     }
 
     fn recompute_active_media(&mut self) {
-        self.active_media =
-            select_active_media(self.mpd_media.as_ref(), &self.mpris_players);
+        self.active_media = select_active_media(self.mpd_media.as_ref(), &self.mpris_players);
         self.broadcast_waybar();
-        if self.is_visible() {
-            self.sync_ui();
+        if self.is_media_visible() {
+            self.sync_media_ui();
         }
     }
 
@@ -404,7 +389,7 @@ impl AppState {
         }
     }
 
-    fn sync_ui(&mut self) {
+    fn sync_media_ui(&mut self) {
         let media = self.active_media.clone();
 
         self.status_lbl.remove_css_class("paused");
@@ -460,20 +445,20 @@ impl AppState {
             self.load_art("");
         }
 
-        let (src, pct, muted) = self.read_volume(media.as_ref());
+        let (src, pct, muted) = self.read_media_volume(media.as_ref());
         self.vol_source = src;
         self.vol_scale.set_sensitive(src != VolumeSource::MpdNa);
         if Instant::now() >= self.ignore_vol_poll_until {
             self.syncing_volume.set(true);
             self.vol_scale.set_value(pct as f64);
             self.syncing_volume.set(false);
-            self.update_vol_labels(pct, muted, src);
+            self.update_media_vol_labels(pct, muted, src);
         }
 
         self.update_playlist_ui(media.as_ref());
     }
 
-    fn read_volume(&self, media: Option<&MediaState>) -> (VolumeSource, i32, bool) {
+    fn read_media_volume(&self, media: Option<&MediaState>) -> (VolumeSource, i32, bool) {
         if let Some(m) = media {
             if m.backend == Backend::Mpd {
                 return match m.volume {
@@ -485,11 +470,14 @@ impl AppState {
                 return (VolumeSource::Mpris, v, false);
             }
         }
-        let (pct, muted) = mpris::read_wpctl_volume();
-        (VolumeSource::Wpctl, pct, muted)
+        (
+            VolumeSource::Pulse,
+            self.audio_snap.master_volume,
+            self.audio_snap.master_muted,
+        )
     }
 
-    fn update_vol_labels(&self, pct: i32, muted: bool, src: VolumeSource) {
+    fn update_media_vol_labels(&self, pct: i32, muted: bool, src: VolumeSource) {
         if muted || pct == 0 {
             self.vol_icon.set_text("󰝟");
             self.vol_icon.add_css_class("muted");
@@ -523,7 +511,7 @@ impl AppState {
         let tip = match src {
             VolumeSource::Mpd => "Player Volume (MPD)",
             VolumeSource::Mpris => "Player Volume (MPRIS)",
-            VolumeSource::Wpctl => "System Volume (PipeWire)",
+            VolumeSource::Pulse => "System Volume (PipeWire)",
             VolumeSource::MpdNa => "MPD Volume unavailable",
         };
         self.vol_icon.set_tooltip_text(Some(tip));
@@ -681,7 +669,7 @@ impl AppState {
         let token = self.art_token;
 
         if art_url.is_empty() {
-            self.art_picture.set_paintable(Option::<&gdk::Texture>::None);
+            self.art_image.clear();
             self.art_stack.set_visible_child_name("fallback");
             return;
         }
@@ -692,7 +680,7 @@ impl AppState {
                 let entry = self.art_cache.remove(pos).unwrap();
                 self.art_cache.push_back(entry);
             }
-            self.art_picture.set_paintable(Some(&tex));
+            self.art_image.set_paintable(Some(&tex));
             self.art_stack.set_visible_child_name("image");
             return;
         }
@@ -700,7 +688,7 @@ impl AppState {
         let url_owned = art_url.to_string();
         let tx = self.internal_tx.clone();
         thread::spawn(move || {
-            let img = decode_url_to_art(&url_owned);
+            let img = art::fetch_and_decode(&url_owned);
             let _ = tx.send_blocking(InternalEvent::ArtDecoded {
                 token,
                 url: url_owned,
@@ -709,25 +697,23 @@ impl AppState {
         });
     }
 
-    fn on_art_decoded(&mut self, token: u64, url: String, img: Option<DecodedArt>) {
+    fn on_art_decoded(&mut self, token: u64, url: String, img: Option<DecodedRgba>) {
         let Some(decoded) = img else {
             if token == self.art_token {
-                self.art_picture.set_paintable(Option::<&gdk::Texture>::None);
+                self.art_image.clear();
                 self.art_stack.set_visible_child_name("fallback");
             }
             return;
         };
 
-        let pix = gdk_pixbuf::Pixbuf::from_bytes(
-            &decoded.bytes,
-            gdk_pixbuf::Colorspace::Rgb,
-            decoded.has_alpha,
-            decoded.bits_per_sample,
+        let bytes = glib::Bytes::from_owned(decoded.rgba);
+        let tex = gdk::MemoryTexture::new(
             decoded.width,
             decoded.height,
-            decoded.rowstride,
+            gdk::MemoryFormat::R8g8b8a8,
+            &bytes,
+            decoded.stride,
         );
-        let tex = gdk::Texture::for_pixbuf(&pix);
 
         if self.art_cache.len() >= ART_CACHE_CAP {
             self.art_cache.pop_front();
@@ -736,8 +722,85 @@ impl AppState {
         self.art_cache.push_back((url, tex.clone()));
 
         if token == self.art_token {
-            self.art_picture.set_paintable(Some(&tex));
+            self.art_image.set_paintable(Some(&tex));
             self.art_stack.set_visible_child_name("image");
+        }
+    }
+
+    fn sync_audio_ui(&mut self, state_rc: &Rc<RefCell<Self>>) {
+        let snap = self.audio_snap.clone();
+
+        if Instant::now() >= self.ignore_audio_poll_until {
+            self.syncing_audio_vol.set(true);
+            self.audio_vol_scale.set_value(snap.master_volume as f64);
+            self.syncing_audio_vol.set(false);
+            self.update_audio_master_labels(snap.master_volume, snap.master_muted);
+        }
+
+        if snap.mic_muted {
+            self.audio_mic_btn.add_css_class("mic-muted");
+            self.audio_mic_btn.set_label("󰍭 Muted");
+            self.audio_mic_btn
+                .set_tooltip_text(Some("Microphone Muted (click to unmute)"));
+        } else {
+            self.audio_mic_btn.remove_css_class("mic-muted");
+            self.audio_mic_btn.set_label("󰍬 Mic");
+            self.audio_mic_btn.set_tooltip_text(Some(&format!(
+                "Microphone Active ({}%) — click to mute",
+                snap.mic_volume
+            )));
+        }
+
+        let sig: Vec<(String, String, &'static str, bool)> = snap
+            .devices
+            .iter()
+            .map(|d| (d.key.clone(), d.label.clone(), d.icon, d.active))
+            .collect();
+        if sig == self.audio_last_sig {
+            return;
+        }
+        self.audio_last_sig = sig;
+
+        while let Some(child) = self.audio_sinks_box.first_child() {
+            self.audio_sinks_box.remove(&child);
+        }
+
+        if snap.devices.is_empty() {
+            let lbl = gtk4::Label::new(Some("No audio outputs found"));
+            lbl.set_widget_name("empty-label");
+            lbl.set_xalign(0.0);
+            self.audio_sinks_box.append(&lbl);
+            return;
+        }
+
+        for dev in &snap.devices {
+            self.audio_sinks_box
+                .append(&build_sink_button(dev, state_rc));
+        }
+    }
+
+    fn update_audio_master_labels(&self, pct: i32, muted: bool) {
+        if muted {
+            self.audio_mute_btn.set_label("󰝟");
+            self.audio_mute_btn.add_css_class("muted");
+            self.audio_vol_pct.add_css_class("muted");
+            self.audio_vol_scale.add_css_class("muted");
+            self.audio_vol_pct.set_text("Mute");
+        } else {
+            self.audio_mute_btn.remove_css_class("muted");
+            self.audio_vol_pct.remove_css_class("muted");
+            self.audio_vol_scale.remove_css_class("muted");
+            let glyph = if pct == 0 {
+                "󰝟"
+            } else if pct < 34 {
+                "󰕿"
+            } else if pct < 67 {
+                "󰖀"
+            } else {
+                "󰕾"
+            };
+            self.audio_mute_btn.set_label(glyph);
+            self.audio_vol_pct.set_text(&format!("{pct}%"));
         }
     }
 
@@ -780,6 +843,64 @@ impl AppState {
         });
         true
     }
+
+    fn layout_info(&self) -> LayoutInfo {
+        LayoutInfo {
+            media_visible: self.is_media_visible(),
+            media_card_w: self.media_card.width(),
+            media_card_h: self.media_card.height(),
+            art_frame_w: self.art_frame.width(),
+            art_frame_h: self.art_frame.height(),
+            art_image_w: self.art_image.width(),
+            art_image_h: self.art_image.height(),
+            audio_visible: self.is_audio_visible(),
+            audio_card_w: self.audio_card.width(),
+            audio_card_h: self.audio_card.height(),
+        }
+    }
+}
+
+fn build_sink_button(dev: &OutputDevice, state_rc: &Rc<RefCell<AppState>>) -> gtk4::Button {
+    let btn = gtk4::Button::new();
+    btn.add_css_class("sink-btn");
+    if dev.active {
+        btn.add_css_class("active");
+    }
+
+    let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let icon_lbl = gtk4::Label::new(Some(dev.icon));
+    icon_lbl.set_widget_name("sink-icon");
+    row.append(&icon_lbl);
+
+    let name_lbl = gtk4::Label::new(Some(&dev.label));
+    name_lbl.set_xalign(0.0);
+    name_lbl.set_hexpand(true);
+    name_lbl.set_ellipsize(pango::EllipsizeMode::End);
+    name_lbl.set_max_width_chars(28);
+    row.append(&name_lbl);
+
+    if dev.active {
+        let dot_lbl = gtk4::Label::new(Some("●"));
+        dot_lbl.set_widget_name("sink-dot");
+        row.append(&dot_lbl);
+    }
+
+    btn.set_child(Some(&row));
+    btn.set_tooltip_text(Some(&dev.label));
+
+    let sink_name = dev.sink_name.clone();
+    let port_name = dev.port_name.clone();
+    let rc = state_rc.clone();
+    btn.connect_clicked(move |_| {
+        let mut st = rc.borrow_mut();
+        st.ignore_audio_poll_until = Instant::now();
+        st.audio.send(AudioCmd::SelectDevice {
+            sink_name: sink_name.clone(),
+            port_name: port_name.clone(),
+        });
+    });
+
+    btn
 }
 
 pub fn run_daemon() -> i32 {
@@ -796,7 +917,7 @@ pub fn run_daemon() -> i32 {
     let sig_tx_ready = install_signal_mask();
 
     let app = gtk4::Application::builder()
-        .application_id("org.hypr.media")
+        .application_id("org.hypr.panel")
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
 
@@ -807,53 +928,54 @@ pub fn run_daemon() -> i32 {
         let hold = app.hold();
         let theme = ThemeManager::new();
 
-        let window = gtk4::ApplicationWindow::builder()
+        if !gtk4_layer_shell::is_supported() {
+            eprintln!("[hypr-panel] warning: gtk4-layer-shell reports unsupported on display");
+        }
+
+        // ==================== MEDIA WINDOW ====================
+        let media_window = gtk4::ApplicationWindow::builder()
             .application(app)
             .title("Media Player")
             .decorated(false)
             .build();
-        window.set_widget_name("media-popover-window");
+        media_window.set_widget_name("media-popover-window");
+        configure_layer_window(&media_window, "media-popover");
 
-        window.init_layer_shell();
-        window.set_namespace(Some("media-popover"));
-        window.set_layer(Layer::Top);
-        window.set_exclusive_zone(0);
-        window.set_keyboard_mode(KeyboardMode::OnDemand);
-        for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
-            window.set_anchor(edge, true);
-        }
+        let media_backdrop = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        media_backdrop.set_widget_name("backdrop");
+        media_backdrop.set_hexpand(true);
+        media_backdrop.set_vexpand(true);
+        media_window.set_child(Some(&media_backdrop));
 
-        if !gtk4_layer_shell::is_supported() {
-            eprintln!("[hypr-media] warning: gtk4-layer-shell reports unsupported on display");
-        }
+        let media_card = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+        media_card.set_widget_name("media-card");
+        media_card.set_halign(gtk4::Align::Center);
+        media_card.set_valign(gtk4::Align::Start);
+        media_card.set_margin_top(6);
+        media_card.set_width_request(368);
+        media_backdrop.append(&media_card);
 
-        // Layout hierarchy
-        let backdrop = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-        backdrop.set_widget_name("backdrop");
-        backdrop.set_hexpand(true);
-        backdrop.set_vexpand(true);
-        window.set_child(Some(&backdrop));
-
-        let card = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
-        card.set_widget_name("popover-card");
-        card.set_halign(gtk4::Align::Center);
-        card.set_valign(gtk4::Align::Start);
-        card.set_margin_top(6);
-        card.set_width_request(368);
-        backdrop.append(&card);
-
-        // Top row: rounded album art + metadata
         let top_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
-        card.append(&top_row);
+        media_card.append(&top_row);
 
+        // Hard-locked 82x82 album art container (never expands card)
+        let art_px = ART_PX as i32;
         let art_frame = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         art_frame.set_widget_name("art-frame");
-        art_frame.set_size_request(ART_SIZE, ART_SIZE);
+        art_frame.set_size_request(art_px, art_px);
+        art_frame.set_hexpand(false);
+        art_frame.set_vexpand(false);
+        art_frame.set_halign(gtk4::Align::Start);
+        art_frame.set_valign(gtk4::Align::Center);
         art_frame.set_overflow(gtk4::Overflow::Hidden);
         top_row.append(&art_frame);
 
         let art_stack = gtk4::Stack::new();
-        art_stack.set_size_request(ART_SIZE, ART_SIZE);
+        art_stack.set_hhomogeneous(true);
+        art_stack.set_vhomogeneous(true);
+        art_stack.set_size_request(art_px, art_px);
+        art_stack.set_hexpand(false);
+        art_stack.set_vexpand(false);
         art_frame.append(&art_stack);
 
         let fallback_lbl = gtk4::Label::new(Some("󰎈"));
@@ -862,11 +984,12 @@ pub fn run_daemon() -> i32 {
         fallback_lbl.set_valign(gtk4::Align::Center);
         art_stack.add_named(&fallback_lbl, Some("fallback"));
 
-        let art_picture = gtk4::Picture::new();
-        art_picture.set_size_request(ART_SIZE, ART_SIZE);
-        art_picture.set_content_fit(gtk4::ContentFit::Cover);
-        art_picture.set_can_shrink(true);
-        art_stack.add_named(&art_picture, Some("image"));
+        let art_image = gtk4::Image::new();
+        art_image.set_pixel_size(art_px);
+        art_image.set_size_request(art_px, art_px);
+        art_image.set_hexpand(false);
+        art_image.set_vexpand(false);
+        art_stack.add_named(&art_image, Some("image"));
         art_stack.set_visible_child_name("fallback");
 
         let meta_box = gtk4::Box::new(gtk4::Orientation::Vertical, 3);
@@ -905,11 +1028,10 @@ pub fn run_daemon() -> i32 {
 
         let divider = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
         divider.set_widget_name("divider");
-        card.append(&divider);
+        media_card.append(&divider);
 
-        // Seek row
         let seek_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-        card.append(&seek_row);
+        media_card.append(&seek_row);
 
         let pos_lbl = gtk4::Label::new(Some("--:--"));
         pos_lbl.set_widget_name("seek-pos");
@@ -929,10 +1051,9 @@ pub fn run_daemon() -> i32 {
         dur_lbl.set_xalign(1.0);
         seek_row.append(&dur_lbl);
 
-        // Controls row
         let ctrl_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         ctrl_row.set_halign(gtk4::Align::Center);
-        card.append(&ctrl_row);
+        media_card.append(&ctrl_row);
 
         let shuffle_btn = gtk4::Button::with_label("󰒟");
         shuffle_btn.add_css_class("media-btn");
@@ -961,9 +1082,8 @@ pub fn run_daemon() -> i32 {
         loop_btn.set_tooltip_text(Some("Repeat: Off"));
         ctrl_row.append(&loop_btn);
 
-        // Volume row
         let vol_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-        card.append(&vol_row);
+        media_card.append(&vol_row);
 
         let vol_icon = gtk4::Label::new(Some("󰕾"));
         vol_icon.set_widget_name("vol-icon");
@@ -981,12 +1101,11 @@ pub fn run_daemon() -> i32 {
         vol_pct.set_xalign(1.0);
         vol_row.append(&vol_pct);
 
-        // MPD-only playlist switcher row
         let playlist_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
         playlist_box.set_widget_name("playlist-switcher");
         playlist_box.set_homogeneous(true);
         playlist_box.set_visible(false);
-        card.append(&playlist_box);
+        media_card.append(&playlist_box);
 
         let mut playlist_buttons = HashMap::new();
         for &(label, pl_name) in &SWITCHER_PLAYLISTS {
@@ -997,17 +1116,93 @@ pub fn run_daemon() -> i32 {
             playlist_buttons.insert(pl_name.to_string(), btn);
         }
 
+        // ==================== AUDIO WINDOW ====================
+        let audio_window = gtk4::ApplicationWindow::builder()
+            .application(app)
+            .title("Audio Controls")
+            .decorated(false)
+            .build();
+        audio_window.set_widget_name("audio-popover-window");
+        configure_layer_window(&audio_window, "audio-popover");
+
+        let audio_backdrop = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        audio_backdrop.set_widget_name("audio-backdrop");
+        audio_backdrop.set_hexpand(true);
+        audio_backdrop.set_vexpand(true);
+        audio_window.set_child(Some(&audio_backdrop));
+
+        let audio_card = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+        audio_card.set_widget_name("audio-card");
+        audio_card.set_halign(gtk4::Align::End);
+        audio_card.set_valign(gtk4::Align::Start);
+        audio_card.set_margin_top(6);
+        audio_card.set_margin_end(210);
+        audio_card.set_width_request(332);
+        audio_backdrop.append(&audio_card);
+
+        let hdr_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+        audio_card.append(&hdr_row);
+
+        let hdr_lbl = gtk4::Label::new(Some("AUDIO"));
+        hdr_lbl.set_widget_name("audio-header-title");
+        hdr_lbl.set_xalign(0.0);
+        hdr_lbl.set_hexpand(true);
+        hdr_row.append(&hdr_lbl);
+
+        let audio_mic_btn = gtk4::Button::with_label("󰍬 Mic");
+        audio_mic_btn.add_css_class("hdr-btn");
+        audio_mic_btn.set_tooltip_text(Some("Toggle Default Microphone Mute"));
+        hdr_row.append(&audio_mic_btn);
+
+        let mixer_btn = gtk4::Button::with_label("󰒓");
+        mixer_btn.add_css_class("hdr-btn");
+        mixer_btn.add_css_class("mixer-btn");
+        mixer_btn.set_tooltip_text(Some("Open Full Mixer (pavucontrol)"));
+        hdr_row.append(&mixer_btn);
+
+        let audio_vol_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        audio_card.append(&audio_vol_row);
+
+        let audio_mute_btn = gtk4::Button::with_label("󰕾");
+        audio_mute_btn.add_css_class("mute-btn");
+        audio_mute_btn.set_tooltip_text(Some("Toggle Output Mute"));
+        audio_vol_row.append(&audio_mute_btn);
+
+        let audio_vol_adj = gtk4::Adjustment::new(50.0, 0.0, 100.0, 2.0, 5.0, 0.0);
+        let audio_vol_scale = gtk4::Scale::new(gtk4::Orientation::Horizontal, Some(&audio_vol_adj));
+        audio_vol_scale.set_widget_name("master-scale");
+        audio_vol_scale.set_draw_value(false);
+        audio_vol_scale.set_hexpand(true);
+        audio_vol_row.append(&audio_vol_scale);
+
+        let audio_vol_pct = gtk4::Label::new(Some("50%"));
+        audio_vol_pct.set_widget_name("audio-vol-pct");
+        audio_vol_pct.set_xalign(1.0);
+        audio_vol_row.append(&audio_vol_pct);
+
+        let audio_divider = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+        audio_divider.set_widget_name("audio-divider");
+        audio_card.append(&audio_divider);
+
+        let sec_lbl = gtk4::Label::new(Some("OUTPUT DEVICE"));
+        sec_lbl.set_widget_name("audio-section-title");
+        sec_lbl.set_xalign(0.0);
+        audio_card.append(&sec_lbl);
+
+        let audio_sinks_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+        audio_card.append(&audio_sinks_box);
+
+        // ==================== CHANNELS & BACKENDS ====================
         let (internal_tx, internal_rx) = async_channel::unbounded::<InternalEvent>();
         let (ipc_tx, ipc_rx) = async_channel::unbounded::<DaemonRequest>();
 
         if let Err(err) = ipc::start_ipc_server(ipc_tx) {
-            eprintln!("[hypr-media] {err}");
+            eprintln!("[hypr-panel] {err}");
             *exit_ref.borrow_mut() = 1;
             app.quit();
             return;
         }
 
-        // Placeholder MprisMonitor before wiring AppState callback
         let state_cell: Rc<RefCell<Option<Rc<RefCell<AppState>>>>> = Rc::new(RefCell::new(None));
         let state_for_mpris = state_cell.clone();
         let mpris = MprisMonitor::start(move |players| {
@@ -1020,17 +1215,26 @@ pub fn run_daemon() -> i32 {
             }
         });
 
+        let audio_tx = internal_tx.clone();
+        let audio = AudioBackend::start(move |snap| {
+            let _ = audio_tx.send_blocking(InternalEvent::AudioUpdated(snap));
+        });
+
         let syncing_volume = Rc::new(Cell::new(false));
         let syncing_seek = Rc::new(Cell::new(false));
         let seeking_drag = Rc::new(Cell::new(false));
+        let syncing_audio_vol = Rc::new(Cell::new(false));
 
         let state_rc = Rc::new(RefCell::new(AppState {
             _hold: hold,
-            window: window.clone(),
             theme,
             mpris,
+            audio,
+            media_window: media_window.clone(),
+            media_card: media_card.clone(),
+            art_frame,
             art_stack,
-            art_picture,
+            art_image,
             status_lbl,
             title_lbl,
             artist_lbl,
@@ -1049,11 +1253,20 @@ pub fn run_daemon() -> i32 {
             vol_pct,
             playlist_box,
             playlist_buttons: playlist_buttons.clone(),
+            audio_window: audio_window.clone(),
+            audio_card: audio_card.clone(),
+            audio_mic_btn: audio_mic_btn.clone(),
+            audio_mute_btn: audio_mute_btn.clone(),
+            audio_vol_scale: audio_vol_scale.clone(),
+            audio_vol_pct,
+            audio_sinks_box,
+            audio_last_sig: Vec::new(),
             mpd_media: None,
             mpris_players: Vec::new(),
             active_media: None,
+            audio_snap: AudioSnapshot::default(),
             waybar_subs: Vec::new(),
-            vol_source: VolumeSource::Wpctl,
+            vol_source: VolumeSource::Pulse,
             syncing_volume: syncing_volume.clone(),
             vol_debounce_src: None,
             ignore_vol_poll_until: Instant::now(),
@@ -1063,6 +1276,9 @@ pub fn run_daemon() -> i32 {
             seeking_drag: seeking_drag.clone(),
             seek_debounce_src: None,
             ignore_seek_poll_until: Instant::now(),
+            syncing_audio_vol: syncing_audio_vol.clone(),
+            audio_vol_debounce_src: None,
+            ignore_audio_poll_until: Instant::now(),
             current_loop: LoopMode::None,
             loop_supported: false,
             current_shuffle: false,
@@ -1076,44 +1292,67 @@ pub fn run_daemon() -> i32 {
         }));
         *state_cell.borrow_mut() = Some(state_rc.clone());
 
-        // Start zero-polling MPD idle watcher
         let mpd_tx = internal_tx.clone();
         mpd::spawn_mpd_watcher(move |media| {
             let _ = mpd_tx.send_blocking(InternalEvent::MpdUpdated(media));
         });
 
-        // Click outside card dismisses popover
-        let backdrop_click = gtk4::GestureClick::new();
-        backdrop_click.set_button(0);
-        let rc_backdrop = state_rc.clone();
-        let backdrop_ref = backdrop.clone();
-        let card_ref = card.clone();
-        backdrop_click.connect_pressed(move |_g, _n, x, y| {
-            let inside = backdrop_ref
-                .compute_bounds(&card_ref)
-                .is_some_and(|rect| {
-                    rect.contains_point(&gtk4::graphene::Point::new(x as f32, y as f32))
-                });
+        // ==================== DISMISS GESTURES ====================
+        let media_click = gtk4::GestureClick::new();
+        media_click.set_button(0);
+        let rc_mb = state_rc.clone();
+        let mb_ref = media_backdrop.clone();
+        let mc_ref = media_card.clone();
+        media_click.connect_pressed(move |_g, _n, x, y| {
+            let inside = mb_ref.compute_bounds(&mc_ref).is_some_and(|rect| {
+                rect.contains_point(&gtk4::graphene::Point::new(x as f32, y as f32))
+            });
             if !inside {
-                AppState::hide_popover_rc(&rc_backdrop);
+                AppState::hide_media_rc(&rc_mb);
             }
         });
-        backdrop.add_controller(backdrop_click);
+        media_backdrop.add_controller(media_click);
 
-        // Escape key dismisses popover
-        let key_ctrl = gtk4::EventControllerKey::new();
-        key_ctrl.set_propagation_phase(gtk4::PropagationPhase::Capture);
-        let rc_key = state_rc.clone();
-        key_ctrl.connect_key_pressed(move |_ctrl, key, _code, _mods| {
+        let media_key = gtk4::EventControllerKey::new();
+        media_key.set_propagation_phase(gtk4::PropagationPhase::Capture);
+        let rc_mk = state_rc.clone();
+        media_key.connect_key_pressed(move |_c, key, _code, _mods| {
             if key == gdk::Key::Escape {
-                AppState::hide_popover_rc(&rc_key);
+                AppState::hide_media_rc(&rc_mk);
                 return glib::Propagation::Stop;
             }
             glib::Propagation::Proceed
         });
-        window.add_controller(key_ctrl);
+        media_window.add_controller(media_key);
 
-        // Transport button signals
+        let audio_click = gtk4::GestureClick::new();
+        audio_click.set_button(0);
+        let rc_ab = state_rc.clone();
+        let ab_ref = audio_backdrop.clone();
+        let ac_ref = audio_card.clone();
+        audio_click.connect_pressed(move |_g, _n, x, y| {
+            let inside = ab_ref.compute_bounds(&ac_ref).is_some_and(|rect| {
+                rect.contains_point(&gtk4::graphene::Point::new(x as f32, y as f32))
+            });
+            if !inside {
+                AppState::hide_audio_rc(&rc_ab);
+            }
+        });
+        audio_backdrop.add_controller(audio_click);
+
+        let audio_key = gtk4::EventControllerKey::new();
+        audio_key.set_propagation_phase(gtk4::PropagationPhase::Capture);
+        let rc_ak = state_rc.clone();
+        audio_key.connect_key_pressed(move |_c, key, _code, _mods| {
+            if key == gdk::Key::Escape {
+                AppState::hide_audio_rc(&rc_ak);
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        audio_window.add_controller(audio_key);
+
+        // ==================== MEDIA CONTROLS ====================
         let rc = state_rc.clone();
         prev_btn.connect_clicked(move |_| {
             rc.borrow_mut().perform_action("previous", None);
@@ -1154,7 +1393,6 @@ pub fn run_daemon() -> i32 {
             }
         });
 
-        // Playlist switcher buttons
         for (pl_name, btn) in playlist_buttons {
             let rc = state_rc.clone();
             btn.connect_clicked(move |_| {
@@ -1162,33 +1400,32 @@ pub fn run_daemon() -> i32 {
             });
         }
 
-        // Seek bar drag-lock + smooth 144Hz scrubbing
         let seek_gesture = gtk4::GestureClick::new();
         seek_gesture.set_propagation_phase(gtk4::PropagationPhase::Capture);
         seek_gesture.set_button(1);
 
         let rc = state_rc.clone();
-        let seeking_drag_press = seeking_drag.clone();
+        let sd_press = seeking_drag.clone();
         seek_gesture.connect_pressed(move |_g, _n, _x, _y| {
             let mut st = rc.borrow_mut();
             if !st.seekable {
                 return;
             }
-            seeking_drag_press.set(true);
+            sd_press.set(true);
             if let Some(src) = st.seek_debounce_src.take() {
                 src.remove();
             }
         });
 
         let rc = state_rc.clone();
-        let seeking_drag_rel = seeking_drag.clone();
+        let sd_rel = seeking_drag.clone();
         seek_gesture.connect_released(move |_g, _n, _x, _y| {
             let mut st = rc.borrow_mut();
             if !st.seekable {
-                seeking_drag_rel.set(false);
+                sd_rel.set(false);
                 return;
             }
-            seeking_drag_rel.set(false);
+            sd_rel.set(false);
             if let Some(src) = st.seek_debounce_src.take() {
                 src.remove();
             }
@@ -1197,17 +1434,17 @@ pub fn run_daemon() -> i32 {
             st.perform_action("seek", Some(&format!("{target:.2}")));
         });
 
-        let seeking_drag_cancel = seeking_drag.clone();
+        let sd_cancel = seeking_drag.clone();
         seek_gesture.connect_cancel(move |_g, _seq| {
-            seeking_drag_cancel.set(false);
+            sd_cancel.set(false);
         });
         seek_scale.add_controller(seek_gesture);
 
         let rc = state_rc.clone();
-        let syncing_seek_cb = syncing_seek.clone();
-        let seeking_drag_vc = seeking_drag.clone();
+        let ss_cb = syncing_seek.clone();
+        let sd_vc = seeking_drag.clone();
         seek_scale.connect_value_changed(move |scale| {
-            if syncing_seek_cb.get() {
+            if ss_cb.get() {
                 return;
             }
             let mut st = rc.borrow_mut();
@@ -1220,13 +1457,13 @@ pub fn run_daemon() -> i32 {
             st.pos_lbl.set_text(&pos_txt);
             scale.set_tooltip_text(Some(&format!("{pos_txt} / {dur_txt}")));
             st.ignore_seek_poll_until = Instant::now() + Duration::from_millis(600);
-            if !seeking_drag_vc.get() {
+            if !sd_vc.get() {
                 if let Some(src) = st.seek_debounce_src.take() {
                     src.remove();
                 }
-                let rc_inner = rc.clone();
+                let rc_in = rc.clone();
                 let src = glib::timeout_add_local_once(Duration::from_millis(60), move || {
-                    let mut st_in = rc_inner.borrow_mut();
+                    let mut st_in = rc_in.borrow_mut();
                     st_in.seek_debounce_src = None;
                     if st_in.seekable && st_in.duration_sec > 0.0 {
                         let clamped = val.clamp(0.0, st_in.duration_sec);
@@ -1238,24 +1475,23 @@ pub fn run_daemon() -> i32 {
             }
         });
 
-        // Volume slider smooth 144Hz scrubbing
         let rc = state_rc.clone();
-        let syncing_vol_cb = syncing_volume.clone();
+        let sv_cb = syncing_volume.clone();
         vol_scale.connect_value_changed(move |scale| {
-            if syncing_vol_cb.get() {
+            if sv_cb.get() {
                 return;
             }
             let mut st = rc.borrow_mut();
             let val = scale.value().round().clamp(0.0, 100.0) as i32;
             let src_kind = st.vol_source;
-            st.update_vol_labels(val, false, src_kind);
+            st.update_media_vol_labels(val, false, src_kind);
             st.ignore_vol_poll_until = Instant::now() + Duration::from_millis(500);
             if let Some(src) = st.vol_debounce_src.take() {
                 src.remove();
             }
-            let rc_inner = rc.clone();
+            let rc_in = rc.clone();
             let src = glib::timeout_add_local_once(Duration::from_millis(40), move || {
-                let mut st_in = rc_inner.borrow_mut();
+                let mut st_in = rc_in.borrow_mut();
                 st_in.vol_debounce_src = None;
                 let vs = st_in.vol_source;
                 match vs {
@@ -1263,20 +1499,63 @@ pub fn run_daemon() -> i32 {
                         if !st_in.perform_action("volume", Some(&val.to_string()))
                             && vs == VolumeSource::Mpris
                         {
-                            st_in.vol_source = VolumeSource::Wpctl;
-                            thread::spawn(move || mpris::set_wpctl_volume(val));
+                            st_in.vol_source = VolumeSource::Pulse;
+                            st_in.audio.send(AudioCmd::SetMasterVolume(val));
                         }
                     }
-                    VolumeSource::Wpctl => {
-                        thread::spawn(move || mpris::set_wpctl_volume(val));
-                    }
+                    VolumeSource::Pulse => st_in.audio.send(AudioCmd::SetMasterVolume(val)),
                     VolumeSource::MpdNa => {}
                 }
             });
             st.vol_debounce_src = Some(src);
         });
 
-        // Pump internal worker events on GLib main context
+        // ==================== AUDIO CONTROLS ====================
+        let rc = state_rc.clone();
+        audio_mic_btn.connect_clicked(move |_| {
+            rc.borrow().audio.send(AudioCmd::ToggleMicMute);
+        });
+
+        let rc = state_rc.clone();
+        audio_mute_btn.connect_clicked(move |_| {
+            let mut st = rc.borrow_mut();
+            st.ignore_audio_poll_until = Instant::now();
+            st.audio.send(AudioCmd::ToggleMasterMute);
+        });
+
+        let rc = state_rc.clone();
+        mixer_btn.connect_clicked(move |_| {
+            let _ = Command::new("pavucontrol")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn();
+            AppState::hide_audio_rc(&rc);
+        });
+
+        let rc = state_rc.clone();
+        let sav_cb = syncing_audio_vol.clone();
+        audio_vol_scale.connect_value_changed(move |scale| {
+            if sav_cb.get() {
+                return;
+            }
+            let mut st = rc.borrow_mut();
+            let val = scale.value().round().clamp(0.0, 100.0) as i32;
+            st.update_audio_master_labels(val, false);
+            st.ignore_audio_poll_until = Instant::now() + Duration::from_millis(450);
+            if let Some(src) = st.audio_vol_debounce_src.take() {
+                src.remove();
+            }
+            let rc_in = rc.clone();
+            let src = glib::timeout_add_local_once(Duration::from_millis(35), move || {
+                let mut st_in = rc_in.borrow_mut();
+                st_in.audio_vol_debounce_src = None;
+                st_in.audio.send(AudioCmd::SetMasterVolume(val));
+            });
+            st.audio_vol_debounce_src = Some(src);
+        });
+
+        // ==================== EVENT & IPC PUMPS ====================
         let rc_ev = state_rc.clone();
         let app_ev = app.clone();
         glib::spawn_future_local(async move {
@@ -1289,6 +1568,26 @@ pub fn run_daemon() -> i32 {
                         drop(st);
                         AppState::ensure_ticker_with_rc(&rc_ev);
                     }
+                    InternalEvent::AudioUpdated(snap) => {
+                        let vis_audio = {
+                            let mut st = rc_ev.borrow_mut();
+                            st.audio_snap = snap;
+                            if st.is_media_visible() && st.vol_source == VolumeSource::Pulse {
+                                let pct = st.audio_snap.master_volume;
+                                let muted = st.audio_snap.master_muted;
+                                if Instant::now() >= st.ignore_vol_poll_until {
+                                    st.syncing_volume.set(true);
+                                    st.vol_scale.set_value(pct as f64);
+                                    st.syncing_volume.set(false);
+                                    st.update_media_vol_labels(pct, muted, VolumeSource::Pulse);
+                                }
+                            }
+                            st.is_audio_visible()
+                        };
+                        if vis_audio {
+                            rc_ev.borrow_mut().sync_audio_ui(&rc_ev);
+                        }
+                    }
                     InternalEvent::ArtDecoded { token, url, img } => {
                         rc_ev.borrow_mut().on_art_decoded(token, url, img);
                     }
@@ -1296,16 +1595,14 @@ pub fn run_daemon() -> i32 {
                         let mut st = rc_ev.borrow_mut();
                         st.switching_playlist = false;
                         st.ignore_seek_poll_until = Instant::now();
+                        let tx = st.internal_tx.clone();
                         drop(st);
-                        // Also refresh MPD immediately in case idle event hasn't arrived yet
-                        let tx = rc_ev.borrow().internal_tx.clone();
                         thread::spawn(move || {
                             let m = mpd::fetch_mpd_state_once();
                             let _ = tx.send_blocking(InternalEvent::MpdUpdated(m));
                         });
                     }
                     InternalEvent::ActionCompleted => {
-                        // Trigger immediate refresh for snappy feedback
                         let tx = rc_ev.borrow().internal_tx.clone();
                         thread::spawn(move || {
                             let m = mpd::fetch_mpd_state_once();
@@ -1321,13 +1618,16 @@ pub fn run_daemon() -> i32 {
             }
         });
 
-        // Pump IPC requests on GLib main context
         let rc_ipc = state_rc.clone();
         glib::spawn_future_local(async move {
             while let Ok(req) = ipc_rx.recv().await {
                 match req {
-                    DaemonRequest::Toggle { reply } => {
-                        AppState::toggle_popover_rc(&rc_ipc);
+                    DaemonRequest::ToggleMedia { reply } => {
+                        AppState::toggle_media_rc(&rc_ipc);
+                        let _ = reply.send(());
+                    }
+                    DaemonRequest::ToggleAudio { reply } => {
+                        AppState::toggle_audio_rc(&rc_ipc);
                         let _ = reply.send(());
                     }
                     DaemonRequest::ReloadTheme { reply } => {
@@ -1344,6 +1644,16 @@ pub fn run_daemon() -> i32 {
                             .perform_action(&action, value.as_deref());
                         let _ = reply.send(ok);
                     }
+                    DaemonRequest::MpdHw { cmd, arg, reply } => {
+                        let tx = rc_ipc.borrow().internal_tx.clone();
+                        thread::spawn(move || {
+                            let ok = mpd::perform_mpd_hw(&cmd, arg.as_deref());
+                            if ok {
+                                let _ = tx.send_blocking(InternalEvent::ActionCompleted);
+                            }
+                            let _ = reply.send(ok);
+                        });
+                    }
                     DaemonRequest::SwitchPlaylist { playlist, reply } => {
                         let ok = rc_ipc.borrow_mut().trigger_playlist_switch(playlist);
                         let _ = reply.send(ok);
@@ -1356,11 +1666,29 @@ pub fn run_daemon() -> i32 {
                         };
                         let _ = reply.send(json);
                     }
+                    DaemonRequest::AudioJson { reply } => {
+                        let json = {
+                            let st = rc_ipc.borrow();
+                            serde_json::to_string_pretty(&st.audio_snap)
+                                .unwrap_or_else(|_| "{}".to_string())
+                        };
+                        let _ = reply.send(json);
+                    }
                     DaemonRequest::ThemeInfo { reply } => {
                         let json = {
                             let st = rc_ipc.borrow();
-                            let info = st.theme.info(st.is_visible());
+                            let info = st
+                                .theme
+                                .info(st.is_media_visible(), st.is_audio_visible());
                             serde_json::to_string_pretty(&info)
+                                .unwrap_or_else(|_| "{}".to_string())
+                        };
+                        let _ = reply.send(json);
+                    }
+                    DaemonRequest::LayoutInfo { reply } => {
+                        let json = {
+                            let st = rc_ipc.borrow();
+                            serde_json::to_string_pretty(&st.layout_info())
                                 .unwrap_or_else(|_| "{}".to_string())
                         };
                         let _ = reply.send(json);
@@ -1379,7 +1707,6 @@ pub fn run_daemon() -> i32 {
             }
         });
 
-        // Clean shutdown on SIGTERM / SIGINT via blocked sigset + sigwait thread
         spawn_signal_waiter(sig_tx_ready, internal_tx.clone());
     });
 

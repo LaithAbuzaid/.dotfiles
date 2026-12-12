@@ -1,20 +1,15 @@
 [package]
-name = "hypr-media"
+name = "hypr-panel"
 version = "0.1.0"
 edition = "2024"
-description = "Resident GTK4 layer-shell media popover, event-driven MPD/MPRIS backend, and streaming Waybar source"
+description = "Resident GTK4 layer-shell Media & Audio popover daemon with native MPD, MPRIS2, and libpulse backends"
 
 [dependencies]
 async-channel = "2"
-gdk-pixbuf = "0.22"
 gtk4 = { version = "0.11", features = ["v4_12"] }
 gtk4-layer-shell = { version = "0.9", features = ["v1_3"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
 libc = "0.2"
+libpulse-binding = "2.30"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-
-[profile.release]
-lto = true
-codegen-units = 1
-opt-level = 3
-strip = true

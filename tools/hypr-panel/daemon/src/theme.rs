@@ -1,4 +1,4 @@
-//! GTK4-native CSS styling & dual-layer live theme hot-reload across all 6 Hyprland themes.
+//! Unified GTK4-native CSS & dual-layer live theme hot-reload for Media and Audio popovers.
 
 use crate::state::xdg_config_home;
 use gtk4::gdk;
@@ -14,24 +14,30 @@ use std::time::Duration;
 
 const APP_CSS: &str = r#"
 window#media-popover-window,
-window#media-popover-window.background {
+window#media-popover-window.background,
+window#audio-popover-window,
+window#audio-popover-window.background {
     background-color: transparent;
     background-image: none;
     box-shadow: none;
     font-family: "JetBrainsMono Nerd Font", monospace;
 }
 
-#backdrop {
+#backdrop,
+#audio-backdrop {
     background-color: transparent;
 }
 
-#popover-card {
+#media-card,
+#audio-card {
     background-color: @bg_surface;
     border: 2px solid @accent_primary;
     border-radius: 12px;
     padding: 15px 16px;
     color: @text_primary;
 }
+
+/* ==================== MEDIA POPOVER ==================== */
 
 #art-frame {
     background-color: @bg_base;
@@ -75,7 +81,8 @@ window#media-popover-window.background {
     font-size: 10px;
 }
 
-#divider {
+#divider,
+#audio-divider {
     background-color: @bg_overlay;
     min-height: 1px;
 }
@@ -180,7 +187,9 @@ button.loop-btn.loop-track {
     min-width: 34px;
 }
 
-scale#vol-scale {
+scale#vol-scale,
+scale#seek-scale,
+scale#master-scale {
     padding: 6px 0;
 }
 
@@ -228,10 +237,6 @@ scale#vol-scale trough > slider:hover {
 #seek-pos.disabled,
 #seek-dur.disabled {
     color: @text_muted;
-}
-
-scale#seek-scale {
-    padding: 6px 0;
 }
 
 scale#seek-scale trough {
@@ -317,6 +322,181 @@ button.playlist-btn.playlist-active:hover {
     border-color: @accent_bright;
     color: @accent_bright;
 }
+
+/* ==================== AUDIO POPOVER ==================== */
+
+#audio-header-title {
+    color: @accent_hover;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+}
+
+#audio-section-title {
+    color: @text_muted;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.7px;
+}
+
+button.hdr-btn {
+    background-color: @bg_elevated;
+    background-image: none;
+    color: @text_secondary;
+    border: 1px solid @border_inactive;
+    border-radius: 6px;
+    padding: 3px 8px;
+    min-height: 24px;
+    font-size: 11px;
+    box-shadow: none;
+    text-shadow: none;
+    outline: none;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+button.hdr-btn:hover {
+    background-color: @bg_overlay;
+    border-color: @accent_primary;
+    color: @text_primary;
+}
+
+button.hdr-btn.mic-muted {
+    background-color: @border_inactive;
+    border-color: @accent_primary;
+    color: @accent_bright;
+    font-weight: 700;
+}
+
+button.mixer-btn {
+    padding: 3px 7px;
+    min-width: 26px;
+    font-size: 12px;
+}
+
+button.mute-btn {
+    background-color: @bg_elevated;
+    background-image: none;
+    color: @accent_hover;
+    border: 1px solid @border_inactive;
+    border-radius: 7px;
+    padding: 4px 8px;
+    min-width: 32px;
+    min-height: 28px;
+    font-size: 14px;
+    box-shadow: none;
+    text-shadow: none;
+    outline: none;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+button.mute-btn:hover {
+    background-color: @bg_overlay;
+    border-color: @accent_primary;
+    color: @accent_bright;
+}
+
+button.mute-btn.muted {
+    background-color: @accent_primary;
+    border-color: @accent_bright;
+    color: @on_accent;
+}
+
+#audio-vol-pct {
+    color: @text_primary;
+    font-size: 11px;
+    font-weight: 600;
+    min-width: 36px;
+}
+
+#audio-vol-pct.muted {
+    color: @accent_bright;
+}
+
+scale#master-scale trough {
+    background-color: @bg_base;
+    background-image: none;
+    border: 1px solid @border_inactive;
+    border-radius: 4px;
+    min-height: 7px;
+    box-shadow: none;
+}
+
+scale#master-scale trough > highlight {
+    background-color: @accent_primary;
+    background-image: none;
+    border-radius: 4px;
+    min-height: 7px;
+}
+
+scale#master-scale.muted trough > highlight {
+    background-color: @text_muted;
+}
+
+scale#master-scale trough > slider {
+    background-color: @text_primary;
+    background-image: none;
+    border: 2px solid @accent_primary;
+    border-radius: 99px;
+    min-width: 15px;
+    min-height: 15px;
+    margin: -5px 0;
+    box-shadow: none;
+    transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+scale#master-scale trough > slider:hover {
+    background-color: @accent_bright;
+    border-color: @text_primary;
+}
+
+button.sink-btn {
+    background-color: @bg_elevated;
+    background-image: none;
+    color: @text_secondary;
+    border: 1px solid @bg_overlay;
+    border-radius: 7px;
+    padding: 6px 10px;
+    min-height: 30px;
+    font-size: 11px;
+    box-shadow: none;
+    text-shadow: none;
+    outline: none;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+button.sink-btn:hover {
+    background-color: @bg_overlay;
+    border-color: @accent_muted;
+    color: @text_primary;
+}
+
+button.sink-btn.active {
+    background-color: @border_inactive;
+    border-color: @accent_primary;
+    color: @text_primary;
+    font-weight: 700;
+}
+
+#sink-icon {
+    color: @text_secondary;
+    font-size: 13px;
+    min-width: 18px;
+}
+
+button.sink-btn.active #sink-icon {
+    color: @accent_bright;
+}
+
+#sink-dot {
+    color: @accent_bright;
+    font-size: 10px;
+}
+
+#empty-label {
+    color: @text_muted;
+    font-size: 11px;
+    padding: 4px 2px;
+}
 "#;
 
 const FALLBACK_COLORS: &str = r#"
@@ -351,7 +531,8 @@ pub struct ThemeInfo {
     pub accent_primary: String,
     pub css_errors: u64,
     pub reload_count: u64,
-    pub visible: bool,
+    pub media_visible: bool,
+    pub audio_visible: bool,
 }
 
 pub fn themes_dir() -> PathBuf {
@@ -402,14 +583,13 @@ impl ThemeManager {
         provider.connect_parsing_error(move |_prov, section, err| {
             err_inner.borrow_mut().css_errors += 1;
             eprintln!(
-                "[hypr-media] CSS parse error at {:?}: {}",
+                "[hypr-panel] CSS parse error at {:?}: {}",
                 section.to_string(),
                 err.message()
             );
         });
 
         if let Some(display) = gdk::Display::default() {
-            // Priority USER + 1 (801) guarantees popover-colors.css overrides static ~/.config/gtk-4.0/gtk.css (800).
             gtk4::style_context_add_provider_for_display(
                 &display,
                 &provider,
@@ -463,7 +643,7 @@ impl ThemeManager {
         inner.reload_count += 1;
     }
 
-    pub fn info(&self, visible: bool) -> ThemeInfo {
+    pub fn info(&self, media_visible: bool, audio_visible: bool) -> ThemeInfo {
         let inner = self.inner.borrow();
         ThemeInfo {
             pid: std::process::id(),
@@ -471,7 +651,8 @@ impl ThemeManager {
             accent_primary: inner.accent_primary.clone(),
             css_errors: inner.css_errors,
             reload_count: inner.reload_count,
-            visible,
+            media_visible,
+            audio_visible,
         }
     }
 
@@ -517,16 +698,13 @@ impl ThemeManager {
     fn install_monitors(&self) {
         self.attach_current_monitor();
 
-        // Watch parent themes/ directory too so symlink swaps or `current` recreation re-attach cleanly.
         let parent_file = gio::File::for_path(themes_dir());
         if let Ok(mon) =
             parent_file.monitor_directory(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
         {
             let mgr = self.clone();
             mon.connect_changed(move |_mon, file, _other, event| {
-                let is_current = file
-                    .basename()
-                    .is_some_and(|b| b.as_os_str() == "current");
+                let is_current = file.basename().is_some_and(|b| b.as_os_str() == "current");
                 if is_current
                     && matches!(
                         event,

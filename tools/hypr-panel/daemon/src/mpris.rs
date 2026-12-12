@@ -1,4 +1,4 @@
-//! Native session D-Bus MPRIS2 monitor & controller (zero playerctl subprocesses).
+//! Native session D-Bus MPRIS2 monitor & controller (zero playerctl or wpctl subprocesses).
 
 use crate::state::{Backend, LoopMode, MediaState, PlaybackStatus};
 use gtk4::gio;
@@ -7,7 +7,6 @@ use gtk4::glib::variant::ObjectPath;
 use gtk4::prelude::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::process::Command;
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -207,7 +206,6 @@ impl MprisMonitor {
             return monitor;
         };
 
-        // 1. Track MPRIS bus owners joining/leaving
         let m_owner = monitor.clone();
         let sub1 = conn.subscribe_to_signal(
             Some("org.freedesktop.DBus"),
@@ -234,7 +232,6 @@ impl MprisMonitor {
             },
         );
 
-        // 2. React immediately to PropertiesChanged on any MPRIS player
         let m_props = monitor.clone();
         let sub2 = conn.subscribe_to_signal(
             None,
@@ -250,7 +247,6 @@ impl MprisMonitor {
             },
         );
 
-        // 3. React immediately to Seeked signals
         let m_seek = monitor.clone();
         let sub3 = conn.subscribe_to_signal(
             None,
@@ -272,7 +268,6 @@ impl MprisMonitor {
 
         monitor.inner.borrow_mut()._subs = vec![sub1, sub2, sub3];
 
-        // 4. Discover already-running MPRIS players
         let m_init = monitor.clone();
         conn.call(
             Some("org.freedesktop.DBus"),
@@ -593,36 +588,4 @@ impl MprisMonitor {
             _ => false,
         }
     }
-}
-
-/// PipeWire fallback volume read (used only when MPD and MPRIS volume are unavailable).
-pub fn read_wpctl_volume() -> (i32, bool) {
-    let Ok(out) = Command::new("wpctl")
-        .args(["get-volume", "@DEFAULT_AUDIO_SINK@"])
-        .output()
-    else {
-        return (0, false);
-    };
-    if !out.status.success() {
-        return (0, false);
-    }
-    let text = String::from_utf8_lossy(&out.stdout);
-    let muted = text.contains("[MUTED]");
-    let pct = text
-        .split_whitespace()
-        .find_map(|tok| tok.parse::<f64>().ok())
-        .map(|v| (v * 100.0).round().clamp(0.0, 100.0) as i32)
-        .unwrap_or(0);
-    (pct, muted)
-}
-
-/// PipeWire fallback volume write.
-pub fn set_wpctl_volume(pct: i32) {
-    let clamped = pct.clamp(0, 100);
-    let _ = Command::new("wpctl")
-        .args(["set-mute", "@DEFAULT_AUDIO_SINK@", "0"])
-        .status();
-    let _ = Command::new("wpctl")
-        .args(["set-volume", "@DEFAULT_AUDIO_SINK@", &format!("{clamped}%")])
-        .status();
 }

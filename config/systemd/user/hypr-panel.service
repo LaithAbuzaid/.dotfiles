@@ -1,14 +1,14 @@
 [Unit]
-Description=Waybar GTK4 Layer-Shell Media Popover & Event Daemon (hypr-media)
+Description=Unified Waybar GTK4 Layer-Shell Media & Audio Popover Daemon (hypr-panel)
 PartOf=graphical-session.target
-After=graphical-session.target mpd.service
+After=graphical-session.target mpd.service pipewire-pulse.service
 Wants=mpd.service
 
 [Service]
 Type=simple
 Environment=GSK_RENDERER=cairo
 Environment=GDK_DISABLE=vulkan,gl
-ExecStart=%h/.local/bin/hypr-media daemon
+ExecStart=%h/.local/bin/hypr-panel daemon
 Restart=on-failure
 RestartSec=1
 TimeoutStopSec=5

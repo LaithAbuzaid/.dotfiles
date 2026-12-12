@@ -1,0 +1,5 @@
+[package]
+name = "hypr-panel-ctl"
+version = "0.1.0"
+edition = "2024"
+description = "Zero-dependency pure-std CLI and Waybar streaming client for hypr-panel"

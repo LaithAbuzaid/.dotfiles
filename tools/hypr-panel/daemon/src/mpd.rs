@@ -1,4 +1,4 @@
-//! Zero-polling MPD TCP client: persistent `idle` watcher, commands, playlist switcher, and native cover art.
+//! Zero-polling MPD TCP client: persistent `idle` watcher, commands, hardware knob controls, playlist switcher, and native cover art.
 
 use crate::state::{
     Backend, LoopMode, MediaState, PlaybackStatus, SWITCHER_PLAYLISTS, expand_tilde_and_home,
@@ -13,6 +13,7 @@ use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -301,10 +302,7 @@ impl MpdConn {
                 ));
             }
             let stripped = line.trim_end_matches(&['\r', '\n'][..]);
-            if stripped == "OK" {
-                return Ok(None);
-            }
-            if stripped.starts_with("ACK ") {
+            if stripped == "OK" || stripped.starts_with("ACK ") {
                 return Ok(None);
             }
             if let Some((k, v)) = stripped.split_once(':') {
@@ -321,14 +319,12 @@ impl MpdConn {
 
         let chunk_len = binary_len.unwrap_or(0);
         if chunk_len == 0 || chunk_len > MAX_ART_BYTES {
-            // Drain until OK if needed
             return Ok(None);
         }
 
         let mut chunk = vec![0u8; chunk_len];
         self.reader.read_exact(&mut chunk)?;
 
-        // Consume trailing newline after binary block, then read OK
         let mut nl = [0u8; 1];
         let _ = self.reader.read_exact(&mut nl);
         let (ok, _) = self.read_response_lines()?;
@@ -372,23 +368,23 @@ fn detect_active_mpd_playlist(
     if let Some(q_len) = queue_len.filter(|&l| l > 0) {
         let mut candidates: Vec<(&'static str, HashSet<String>)> = Vec::new();
         for &(_, pl_name) in &SWITCHER_PLAYLISTS {
-            if let Some(items) = read_m3u_items(pl_name) {
-                if items.len() == q_len {
-                    candidates.push((pl_name, items.into_iter().collect()));
-                }
+            if let Some(items) = read_m3u_items(pl_name)
+                && items.len() == q_len
+            {
+                candidates.push((pl_name, items.into_iter().collect()));
             }
         }
-        if !candidates.is_empty() {
-            if let Ok((true, q_lines)) = conn.command_lines(&["playlist"]) {
-                let q_uris: HashSet<String> = q_lines
-                    .into_iter()
-                    .filter_map(|ln| ln.split_once(":file:").map(|(_, u)| u.trim().to_string()))
-                    .collect();
-                for (pl_name, item_set) in candidates {
-                    if q_uris == item_set {
-                        detected = pl_name.to_string();
-                        break;
-                    }
+        if !candidates.is_empty()
+            && let Ok((true, q_lines)) = conn.command_lines(&["playlist"])
+        {
+            let q_uris: HashSet<String> = q_lines
+                .into_iter()
+                .filter_map(|ln| ln.split_once(":file:").map(|(_, u)| u.trim().to_string()))
+                .collect();
+            for (pl_name, item_set) in candidates {
+                if q_uris == item_set {
+                    detected = pl_name.to_string();
+                    break;
                 }
             }
         }
@@ -523,7 +519,6 @@ pub fn fetch_mpd_state_once() -> Option<MediaState> {
     query_mpd_state(&mut conn).ok().flatten()
 }
 
-/// Spawn persistent MPD `idle` watcher thread with auto-reconnect and zero polling.
 pub fn spawn_mpd_watcher(on_update: impl Fn(Option<MediaState>) + Send + 'static) {
     thread::Builder::new()
         .name("mpd-idle".to_string())
@@ -542,7 +537,6 @@ pub fn spawn_mpd_watcher(on_update: impl Fn(Option<MediaState>) + Send + 'static
                             }
                         }
 
-                        // Switch read timeout to None so `idle` blocks with 0% CPU until MPD fires an event.
                         let _ = conn.reader.get_ref().set_timeouts(None);
                         loop {
                             if conn
@@ -582,7 +576,7 @@ pub fn perform_mpd_action(action: &str, value: Option<&str>, media: &MediaState)
         return false;
     };
 
-    let ok = match action {
+    match action {
         "play-pause" => {
             if media.status == PlaybackStatus::Playing {
                 conn.command_map(&["pause 1"]).is_ok_and(|(ok, _)| ok)
@@ -630,8 +624,72 @@ pub fn perform_mpd_action(action: &str, value: Option<&str>, media: &MediaState)
                 .is_ok_and(|(ok, _)| ok)
         }
         _ => false,
-    };
-    ok
+    }
+}
+
+/// Hardware knob / button MPD-only controls (exact parity with legacy mpd-control.sh).
+pub fn perform_mpd_hw(cmd: &str, arg: Option<&str>) -> bool {
+    match cmd {
+        "vol" => {
+            let Ok(delta) = arg.unwrap_or("0").parse::<i32>() else {
+                return false;
+            };
+            let Ok(mut conn) = MpdConn::connect(Some(MPD_TIMEOUT)) else {
+                return false;
+            };
+            let Ok((true, data)) = conn.command_map(&["status"]) else {
+                return false;
+            };
+            let Some(cur) = data.get("volume").and_then(|v| v.trim().parse::<i32>().ok()) else {
+                return false;
+            };
+            let nxt = (cur + delta).clamp(0, 100);
+            conn.command_map(&[&format!("setvol {nxt}")])
+                .is_ok_and(|(ok, _)| ok)
+        }
+        "toggle" => {
+            let mut conn_opt = MpdConn::connect(Some(MPD_TIMEOUT)).ok();
+            if conn_opt.is_none() {
+                let _ = Command::new("systemctl")
+                    .args(["--user", "start", "mpd.service"])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status();
+                for _ in 0..30 {
+                    thread::sleep(Duration::from_millis(100));
+                    if let Ok(c) = MpdConn::connect(Some(MPD_TIMEOUT)) {
+                        conn_opt = Some(c);
+                        break;
+                    }
+                }
+            }
+            let Some(mut conn) = conn_opt else {
+                return false;
+            };
+            let Ok((true, data)) = conn.command_map(&["status"]) else {
+                return false;
+            };
+            let qlen = data
+                .get("playlistlength")
+                .and_then(|v| v.trim().parse::<usize>().ok())
+                .unwrap_or(0);
+            if qlen == 0 {
+                conn.command_lines(&["load \"MixOfAll\"", "random 1", "play"])
+                    .is_ok_and(|(ok, _)| ok)
+            } else if data.get("state").is_some_and(|s| s == "play") {
+                conn.command_map(&["pause 1"]).is_ok_and(|(ok, _)| ok)
+            } else {
+                conn.command_map(&["pause 0"]).is_ok_and(|(ok, _)| ok)
+                    || conn.command_map(&["play"]).is_ok_and(|(ok, _)| ok)
+            }
+        }
+        "next" => MpdConn::connect(Some(MPD_TIMEOUT))
+            .is_ok_and(|mut c| c.command_map(&["next"]).is_ok_and(|(ok, _)| ok)),
+        "prev" => MpdConn::connect(Some(MPD_TIMEOUT))
+            .is_ok_and(|mut c| c.command_map(&["previous"]).is_ok_and(|(ok, _)| ok)),
+        _ => false,
+    }
 }
 
 fn playlist_exists_nonempty(conn: &mut MpdConn, playlist_name: &str) -> bool {
@@ -656,7 +714,6 @@ fn playlist_exists_nonempty(conn: &mut MpdConn, playlist_name: &str) -> bool {
     })
 }
 
-/// Atomically clear MPD queue, load playlist, shuffle, and play track #1.
 pub fn switch_mpd_playlist(playlist_name: &str) -> bool {
     if playlist_name.is_empty() {
         return false;
@@ -671,7 +728,6 @@ pub fn switch_mpd_playlist(playlist_name: &str) -> bool {
         return false;
     };
 
-    // Non-blocking exclusive lock via libc::flock (matches media_backend.py).
     let flock_rc = unsafe { libc::flock(lock_file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
     if flock_rc != 0 {
         return false;
@@ -731,45 +787,45 @@ fn fetch_mpd_binary_art(conn: &mut MpdConn, verb: &str, rel_file: &str) -> Optio
     if buf.is_empty() { None } else { Some(buf) }
 }
 
-/// Extract album art bytes natively via MPD `readpicture` -> `albumart` -> local folder cover fallback.
 pub fn fetch_mpd_cover_bytes(rel_file: &str) -> Option<Vec<u8>> {
-    if !rel_file.is_empty() {
-        if let Ok(mut conn) = MpdConn::connect(Some(Duration::from_millis(2000))) {
-            if let Some(bytes) = fetch_mpd_binary_art(&mut conn, "readpicture", rel_file) {
-                return Some(bytes);
-            }
-            if let Some(bytes) = fetch_mpd_binary_art(&mut conn, "albumart", rel_file) {
-                return Some(bytes);
-            }
+    if rel_file.is_empty() {
+        return None;
+    }
+    if let Ok(mut conn) = MpdConn::connect(Some(Duration::from_millis(2000))) {
+        if let Some(bytes) = fetch_mpd_binary_art(&mut conn, "readpicture", rel_file) {
+            return Some(bytes);
         }
+        if let Some(bytes) = fetch_mpd_binary_art(&mut conn, "albumart", rel_file) {
+            return Some(bytes);
+        }
+    }
 
-        if let Some(rel_parent) = Path::new(rel_file).parent() {
-            let folder = resolve_mpd_config().music_dir.join(rel_parent);
-            if folder.is_dir() {
-                if let Ok(entries) = fs::read_dir(&folder) {
-                    let mut paths: Vec<PathBuf> =
-                        entries.filter_map(|e| e.ok().map(|x| x.path())).collect();
-                    paths.sort();
-                    for path in paths {
-                        if !path.is_file() {
-                            continue;
-                        }
-                        let stem_ok = path
-                            .file_stem()
-                            .and_then(|s| s.to_str())
-                            .is_some_and(|s| COVER_STEMS.contains(&s.to_ascii_lowercase().as_str()));
-                        let ext_ok = path
-                            .extension()
-                            .and_then(|s| s.to_str())
-                            .is_some_and(|s| COVER_EXTS.contains(&s.to_ascii_lowercase().as_str()));
-                        if stem_ok && ext_ok {
-                            if let Ok(bytes) = fs::read(&path) {
-                                if !bytes.is_empty() && bytes.len() <= MAX_ART_BYTES {
-                                    return Some(bytes);
-                                }
-                            }
-                        }
-                    }
+    if let Some(rel_parent) = Path::new(rel_file).parent() {
+        let folder = resolve_mpd_config().music_dir.join(rel_parent);
+        if folder.is_dir()
+            && let Ok(entries) = fs::read_dir(&folder)
+        {
+            let mut paths: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|x| x.path())).collect();
+            paths.sort();
+            for path in paths {
+                if !path.is_file() {
+                    continue;
+                }
+                let stem_ok = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .is_some_and(|s| COVER_STEMS.contains(&s.to_ascii_lowercase().as_str()));
+                let ext_ok = path
+                    .extension()
+                    .and_then(|s| s.to_str())
+                    .is_some_and(|s| COVER_EXTS.contains(&s.to_ascii_lowercase().as_str()));
+                if stem_ok
+                    && ext_ok
+                    && let Ok(bytes) = fs::read(&path)
+                    && !bytes.is_empty()
+                    && bytes.len() <= MAX_ART_BYTES
+                {
+                    return Some(bytes);
                 }
             }
         }

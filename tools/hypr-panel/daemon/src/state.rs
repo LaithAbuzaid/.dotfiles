@@ -106,7 +106,6 @@ pub struct MediaState {
 }
 
 impl MediaState {
-    /// Return estimated playback position in seconds, advancing only while Playing.
     pub fn current_pos_sec(&self) -> Option<f64> {
         let base = self.pos_sec?;
         let pos = if self.status == PlaybackStatus::Playing {
@@ -114,10 +113,10 @@ impl MediaState {
         } else {
             base
         };
-        if let Some(dur) = self.duration_sec {
-            if dur > 0.0 {
-                return Some(pos.clamp(0.0, dur));
-            }
+        if let Some(dur) = self.duration_sec
+            && dur > 0.0
+        {
+            return Some(pos.clamp(0.0, dur));
         }
         Some(pos.max(0.0))
     }
@@ -232,20 +231,20 @@ pub fn format_timestamp(seconds: Option<f64>) -> String {
     }
 }
 
-/// Strict 4-tier MPD-first selection matching `media_backend.py`.
+/// Strict 4-tier MPD-first selection.
 pub fn select_active_media(mpd: Option<&MediaState>, mpris: &[MediaState]) -> Option<MediaState> {
-    if let Some(m) = mpd {
-        if m.status == PlaybackStatus::Playing {
-            return Some(m.clone());
-        }
+    if let Some(m) = mpd
+        && m.status == PlaybackStatus::Playing
+    {
+        return Some(m.clone());
     }
     if let Some(m) = mpris.iter().find(|p| p.status == PlaybackStatus::Playing) {
         return Some(m.clone());
     }
-    if let Some(m) = mpd {
-        if m.status == PlaybackStatus::Paused {
-            return Some(m.clone());
-        }
+    if let Some(m) = mpd
+        && m.status == PlaybackStatus::Paused
+    {
+        return Some(m.clone());
     }
     if let Some(m) = mpris.iter().find(|p| p.status == PlaybackStatus::Paused) {
         return Some(m.clone());
@@ -261,7 +260,6 @@ struct WaybarPayload<'a> {
     class: &'a str,
 }
 
-/// Format Waybar custom/media JSON payload identically to `media_backend.py`.
 pub fn format_waybar_json(media: Option<&MediaState>, max_len_raw: usize) -> String {
     let max_len = if max_len_raw < 10 { 34 } else { max_len_raw };
     let Some(m) = media else {
