@@ -3,6 +3,9 @@ __pycache__/
 *.pyc
 *.pyo
 
+# Rust build artifacts
+target/
+
 # Logs, backups, editor swap/temp files
 *.log
 *.bak

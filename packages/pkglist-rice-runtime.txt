@@ -4,6 +4,8 @@ breeze-icons
 curl
 git
 gtk-layer-shell
+gtk4
+gtk4-layer-shell
 imagemagick
 jq
 libpulse

@@ -55,9 +55,11 @@ forbidden_name_globs = [
 forbidden_dirs = {"__pycache__", ".config-backup-*", ".dotfiles-backup-*"}
 
 for root, dirs, files in os.walk(repo_dir):
-    # Skip .git metadata directory
+    # Skip .git metadata and Rust target build directories
     if ".git" in dirs:
         dirs.remove(".git")
+    if "target" in dirs:
+        dirs.remove("target")
 
     rel_root = os.path.relpath(root, repo_dir)
     for d in list(dirs):

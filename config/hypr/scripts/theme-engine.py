@@ -764,6 +764,20 @@ def reload_rmpc_theme(theme_path: Path) -> None:
     )
 
 
+def reload_hypr_media_theme() -> None:
+    """Push live theme reload to the resident hypr-media daemon without blocking."""
+    hypr_media_bin = shutil.which("hypr-media") or str(HOME / ".local/bin/hypr-media")
+    if not os.access(hypr_media_bin, os.X_OK):
+        return
+    subprocess.Popen(
+        [hypr_media_bin, "reload-theme"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+
+
 def apply_stage1_files(
     palette: dict[str, Any], rendered: dict[str, str], wallpaper_path: Path, update_wall: bool
 ) -> None:
@@ -1378,6 +1392,7 @@ def run_stage1_sweep(
         )
 
     reload_rmpc_theme(CONFIG_HOME / "rmpc/themes/hypr-active.ron")
+    reload_hypr_media_theme()
 
 
 def _sync_toolkit_and_desktop_hooks(palette: dict[str, Any]) -> None:

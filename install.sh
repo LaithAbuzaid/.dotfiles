@@ -547,6 +547,56 @@ deploy_profile_extras() {
     fi
 }
 
+build_and_install_hypr_media() {
+    local crate_dir="$REPO_DIR/tools/hypr-media"
+    local bin_dst="$HOME/.local/bin/hypr-media"
+    local unit_src="$REPO_DIR/config/systemd/user/hypr-media.service"
+    local unit_dst="$HOME/.config/systemd/user/hypr-media.service"
+
+    deploy_file "$unit_src" "$unit_dst"
+
+    if [ ! -d "$crate_dir" ]; then
+        return 0
+    fi
+
+    if ! command -v cargo >/dev/null 2>&1 || ! pkg-config --exists gtk4 gtk4-layer-shell-0 2>/dev/null; then
+        log_info "Skipping hypr-media build (requires rust/cargo, gtk4, gtk4-layer-shell; see README.md)."
+        return 0
+    fi
+
+    if [ "$DRY_RUN" -eq 1 ]; then
+        log_dry "Would build tools/hypr-media (--release), install $bin_dst, and enable/start hypr-media.service"
+        return 0
+    fi
+
+    local needs_build=0
+    if [ ! -x "$bin_dst" ] || [ "$crate_dir/Cargo.toml" -nt "$bin_dst" ]; then
+        needs_build=1
+    elif find "$crate_dir/src" -type f -newer "$bin_dst" | grep -q .; then
+        needs_build=1
+    fi
+
+    if [ "$needs_build" -eq 1 ]; then
+        log_info "Building hypr-media (native Rust GTK4 media daemon)..."
+        if (cd "$crate_dir" && cargo build --release >/dev/null); then
+            install -Dm755 "$crate_dir/target/release/hypr-media" "$bin_dst"
+            log_ok "Installed $bin_dst"
+        else
+            log_warn "cargo build failed for hypr-media (continuing)."
+            return 0
+        fi
+    else
+        UNCHANGED_COUNT=$((UNCHANGED_COUNT + 1))
+    fi
+
+    if command -v systemctl >/dev/null 2>&1 && [ -x "$bin_dst" ]; then
+        systemctl --user daemon-reload >/dev/null 2>&1 || true
+        systemctl --user enable --now hypr-media.service >/dev/null 2>&1 \
+            || systemctl --user enable hypr-media.service >/dev/null 2>&1 \
+            || true
+    fi
+}
+
 install_user_configs() {
     log_step "Phase 2: Deploying user configs, themes, wallpapers & icons"
 
@@ -642,6 +692,7 @@ install_user_configs() {
     install_obsidian_snippet
     install_vscodium_extensions
     apply_spicetify_theme
+    build_and_install_hypr_media
 
     # User services & KDE menu cache
     if [ "$DRY_RUN" -eq 0 ]; then

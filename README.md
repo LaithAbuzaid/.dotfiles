@@ -6,7 +6,7 @@ we got 6 themes mentioned below by AI slop
 
 ## Curated Multi-Theme Switcher (`Super + Shift + T`)
 
-All desktop chrome—Hyprland borders, Waybar, GTK3 Layer-Shell popovers (audio + media), Rofi, Kitty, Mako, SwayOSD, Hyprlock, GTK2/3/4, Qt5/Qt6/KDE/Dolphin, pre-cached Papirus folder icons, Starship, Fastfetch, `btop`, `rmpc`, VSCodium, Firefox, and Obsidian—is driven from a single declarative JSON source of truth under `~/.config/hypr/themes/palettes/` and atomically rendered into `~/.config/hypr/themes/current/`.
+All desktop chrome—Hyprland borders, Waybar, Layer-Shell popovers (`hypr-media` GTK4 media popover + GTK3 audio popover), Rofi, Kitty, Mako, SwayOSD, Hyprlock, GTK2/3/4, Qt5/Qt6/KDE/Dolphin, pre-cached Papirus folder icons, Starship, Fastfetch, `btop`, `rmpc`, VSCodium, Firefox, and Obsidian—is driven from a single declarative JSON source of truth under `~/.config/hypr/themes/palettes/` and atomically rendered into `~/.config/hypr/themes/current/`.
 
 | Theme ID | Display Name | Base / Surface / Elevated | Primary / Secondary / Bright | `on_accent` | Papirus Folders |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -146,7 +146,7 @@ Self-contained, daemon-free local music player setup pairing **MPD** (`127.0.0.1
   - Track changes invoke `~/.config/rmpc/scripts/fetch-lyrics.sh`, which extracts embedded synced lyrics offline via `ffprobe` or falls back to LRCLIB (`/api/get` then `/api/search`) with YouTube/Japanese filename cleanup and a 14-day negative miss cache (`~/.cache/rmpc/lyrics-miss-cache.json`). Press `L` anytime to force-refetch.
 - **Hyprland Controls & MPD-First Waybar Widget:**
   - **Silent Hardware Controls (`mpd-control.sh`):** AULA F75 rotary knob (`code:193` / `code:192` / `code:194`) adjusts MPD volume silently in `±2%` steps and toggles playback; mouse DPI button (`XF86AudioNext`) skips tracks across workspaces and fullscreen games with zero OSD popups.
-  - **Waybar Pill & Popover (`media_backend.py`, `media-status.sh`, `media-popover.py`):** Strict MPD-first priority over browsers and Spotify (`MPD Playing` > `MPRIS Playing` > `MPD Paused` > `MPRIS Paused`), instant refresh via `SIGRTMIN+11`, `rmpc albumart` + folder cover fallback, and a compact MPD-only playlist switcher (`Mix`, `Headrape`, `Calm`) inside the GTK3 popover.
+  - **Waybar Pill & Popover (`hypr-media`):** Resident native Rust + GTK 4 (`gtk4-layer-shell`) daemon (`tools/hypr-media`) providing event-driven Waybar streaming (`hypr-media waybar`), strict MPD-first priority over browsers and Spotify (`MPD Playing` > `MPRIS Playing` > `MPD Paused` > `MPRIS Paused`), persistent MPD `idle` + native D-Bus MPRIS2 monitoring, native MPD `readpicture`/`albumart` + folder cover fallback, instant `<1ms` Unix socket toggle, live 6-theme CSS hot-reload, and a compact MPD-only playlist switcher (`Mix`, `Headrape`, `Calm`).
 
 ### Required Packages (`rmpc` + `mpd`)
 
@@ -238,6 +238,27 @@ cd ~/dotfiles
 | | `XF86MonBrightnessUp/Down` | Backlight via `swayosd-client` (works locked) |
 | | `XF86AudioPlay/Pause/Next/Prev` | Media control via `playerctl` (works locked) |
 | | `Alt + Shift` | Toggle US / Arabic (`us,ara`) keyboard layout |
+
+---
+
+## Native Waybar Media Daemon & Popover (`hypr-media`)
+
+`hypr-media` (`tools/hypr-media`) replaces the legacy Python/Bash Waybar media scripts with a single compiled Rust binary using **GTK 4** + **`gtk4-layer-shell`** (`GSK_RENDERER=cairo`, `GDK_DISABLE=vulkan,gl`).
+
+- **Event-Driven & Zero Polling:** Maintains a persistent TCP `idle` connection to MPD (`127.0.0.1:6600`), subscribes to session D-Bus MPRIS2 signals via `gio::DBusConnection`, queries the focused Hyprland monitor via `.socket.sock`, extracts cover art natively (`readpicture`/`albumart` + folder fallback) into an in-RAM texture cache, and streams deduplicated JSON updates to primary and secondary Waybars.
+- **Instant Toggle & Live Theme Hot-Reload:** Pre-initializes the GTK 4 layer-shell surface in `hypr-media.service` (`~/.config/systemd/user/hypr-media.service`), watches `~/.config/hypr/themes/current/` via `gio::FileMonitor`, and receives `hypr-media reload-theme` notifications from `theme-engine.py` across all 6 themes.
+- **Subcommands:** `daemon`, `toggle`, `waybar [--once] [N]`, `action <cmd> [val]`, `switch-playlist <name>`, `reload-theme`, `status-json`, `theme-info`.
+
+### Build & Install (`rust` / `cargo`, `gtk4`, `gtk4-layer-shell` required)
+
+```bash
+sudo pacman -S --needed rust gtk4 gtk4-layer-shell
+cd ~/dotfiles/tools/hypr-media
+cargo build --release
+install -Dm755 target/release/hypr-media ~/.local/bin/hypr-media
+systemctl --user daemon-reload
+systemctl --user enable --now hypr-media.service
+```
 
 ---
 
