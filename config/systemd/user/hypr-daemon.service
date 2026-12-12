@@ -1,0 +1,14 @@
+[Unit]
+Description=Unified Headless Hyprland Daemon (Game Mode, NVML GPU Telemetry, Empty Submap)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/hypr-daemon daemon
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=5
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,47 @@
+# hypr-gamemode configuration
+# Event-driven automatic Game Mode daemon for Hyprland (zero idle CPU).
+# Patterns support case-insensitive exact match and glob wildcards (* and ?).
+
+match_classes = [
+    "steam_app_*",
+    "gamescope",
+    "minecraft*",
+    "osu!",
+    "eldenring.exe",
+    "RainbowSix.exe",
+    # Additional examples from ~/.config/hypr/lua/rules.lua:
+    # "osu!*",
+    # "cemu",
+    # "cs2",
+    # "sekiro*",
+]
+
+# Sent to .socket.sock as a single [[BATCH]] IPC request when entering Game Mode (0 -> 1).
+# Hyprland 0.57.2's Lua config backend (`hyprland.lua`) uses `eval hl.config(...)`
+# because legacy hyprlang `keyword ...` IPC commands return `unknown request`.
+enter_commands = [
+    "eval hl.config({ animations = { enabled = false } })",
+    "eval hl.config({ decoration = { shadow = { enabled = false } } })",
+    "eval hl.config({ decoration = { blur = { enabled = false } } })",
+    "eval hl.config({ general = { gaps_in = 0 } })",
+    "eval hl.config({ general = { gaps_out = 0 } })",
+    "eval hl.config({ decoration = { rounding = 0 } })",
+    # Legacy hyprlang `.conf` equivalents (for non-Lua setups only):
+    # "keyword animations:enabled 0",
+    # "keyword decoration:shadow:enabled 0",
+    # "keyword decoration:blur:enabled 0",
+    # "keyword general:gaps_in 0",
+    # "keyword general:gaps_out 0",
+    # "keyword decoration:rounding 0",
+]
+
+# Sent to .socket.sock when exiting Game Mode (1 -> 0) or on clean shutdown while active.
+# Tip: use "reload config-only" if you want to skip monitor re-initialization on dual-display setups.
+exit_command = "reload"
+
+# Optional shell command hooks executed via `sh -c` (empty by default).
+# To sync with your desktop Waybar Game Mode pill & pause GPU polling (~/.config/hypr/scripts/{gamemode,gpu}-status.sh):
+# on_enter = 'printf "1\n" > "${XDG_RUNTIME_DIR:-/tmp}/hypr-gamemode.state" && pkill -RTMIN+9 waybar; pkill -RTMIN+10 waybar; true'
+# on_exit  = 'rm -f "${XDG_RUNTIME_DIR:-/tmp}/hypr-gamemode.state" && pkill -RTMIN+9 waybar; pkill -RTMIN+10 waybar; true'
+on_enter = ""
+on_exit = ""
