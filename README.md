@@ -6,7 +6,7 @@ we got 6 themes mentioned below by AI slop
 
 ## Curated Multi-Theme Switcher (`Super + Shift + T`)
 
-All desktop chrome—Hyprland borders, Waybar, Layer-Shell popovers (`hypr-media` GTK4 media popover + GTK3 audio popover), Rofi, Kitty, Mako, SwayOSD, Hyprlock, GTK2/3/4, Qt5/Qt6/KDE/Dolphin, pre-cached Papirus folder icons, Starship, Fastfetch, `btop`, `rmpc`, VSCodium, Firefox, and Obsidian—is driven from a single declarative JSON source of truth under `~/.config/hypr/themes/palettes/` and atomically rendered into `~/.config/hypr/themes/current/`.
+All desktop chrome—Hyprland borders, Waybar, unified GTK4 Layer-Shell popovers (`hypr-panel` for both media & PulseAudio/PipeWire audio), Rofi, Kitty, Mako, SwayOSD, Hyprlock, GTK2/3/4, Qt5/Qt6/KDE/Dolphin, pre-cached Papirus folder icons, Starship, Fastfetch, `btop`, `rmpc`, VSCodium, Firefox, and Obsidian—is driven from a single declarative JSON source of truth under `~/.config/hypr/themes/palettes/` and atomically rendered into `~/.config/hypr/themes/current/`.
 
 | Theme ID | Display Name | Base / Surface / Elevated | Primary / Secondary / Bright | `on_accent` | Papirus Folders |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -91,7 +91,7 @@ Or on a full restore (skips laptop-only `tlp.service` / `/etc/tlp.d/99-laith-pow
 ./install.sh --all --profile desktop
 ```
 
-Includes NVIDIA Wayland environment variables (`LIBVA_DRIVER_NAME=nvidia`, `NVD_BACKEND=direct`, `xwayland.force_zero_scaling`), VRR / `direct_scanout` / tearing tuning, flat mouse acceleration, desktop `hypridle` (no screen-dim or auto-suspend), `Super + Shift + G` `gamemode.sh` toggle, workspaces `1–10` split across `DP-1` (`1–7`) and `HDMI-A-1` (`8–10`), `nvibrant` autostart, multi-monitor active-display popovers + headphone sink sorting, dual-bar Waybar (`main-bar` on `DP-1` + `34px` gaming telemetry `secondary-bar` on `HDMI-A-1` with GPU/CPU/RAM/mic/Game-Mode pills), `1080p` Rofi/Kitty sizing, Discord global shortcuts (`F7`/`F8`/`F12`) + AULA F75 rotary knob (`F14`–`F16`), and CachyOS Zsh / desktop MPD paths.
+Includes NVIDIA Wayland environment variables (`LIBVA_DRIVER_NAME=nvidia`, `NVD_BACKEND=direct`, `xwayland.force_zero_scaling`), VRR / `direct_scanout` / tearing tuning, flat mouse acceleration, desktop `hypridle` (no screen-dim or auto-suspend), `Super + Shift + G` unified `hypr-daemon` Game Mode toggle (with instant in-memory NVML GPU telemetry pause), workspaces `1–10` split across `DP-1` (`1–7`) and `HDMI-A-1` (`8–10`), single `nvibrant.service` autostart, multi-monitor active-display popovers + headphone sink sorting, dual-bar Waybar (`main-bar` on `DP-1` + `34px` gaming telemetry `secondary-bar` on `HDMI-A-1` with native `network`/`bluetooth` and event-driven GPU/Game-Mode pills), `1080p` Rofi/Kitty sizing, Discord global shortcuts (`F7`/`F8`/`F12`) + AULA F75 rotary knob (`F14`–`F16`), and CachyOS Zsh / desktop MPD paths.
 
 #### Dynamic Qt6 SDDM Login Screen (`hypr-sync`)
 
@@ -145,8 +145,8 @@ Self-contained, daemon-free local music player setup pairing **MPD** (`127.0.0.1
   - Dedicated `Lyrics` tab (`3`) with live `.lrc` indexing and hot-reload (`~/.local/share/rmpc/lyrics/`).
   - Track changes invoke `~/.config/rmpc/scripts/fetch-lyrics.sh`, which extracts embedded synced lyrics offline via `ffprobe` or falls back to LRCLIB (`/api/get` then `/api/search`) with YouTube/Japanese filename cleanup and a 14-day negative miss cache (`~/.cache/rmpc/lyrics-miss-cache.json`). Press `L` anytime to force-refetch.
 - **Hyprland Controls & MPD-First Waybar Widget:**
-  - **Silent Hardware Controls (`mpd-control.sh`):** AULA F75 rotary knob (`code:193` / `code:192` / `code:194`) adjusts MPD volume silently in `±2%` steps and toggles playback; mouse DPI button (`XF86AudioNext`) skips tracks across workspaces and fullscreen games with zero OSD popups.
-  - **Waybar Pill & Popover (`hypr-media`):** Resident native Rust + GTK 4 (`gtk4-layer-shell`) daemon (`tools/hypr-media`) providing event-driven Waybar streaming (`hypr-media waybar`), strict MPD-first priority over browsers and Spotify (`MPD Playing` > `MPRIS Playing` > `MPD Paused` > `MPRIS Paused`), persistent MPD `idle` + native D-Bus MPRIS2 monitoring, native MPD `readpicture`/`albumart` + folder cover fallback, instant `<1ms` Unix socket toggle, live 6-theme CSS hot-reload, and a compact MPD-only playlist switcher (`Mix`, `Headrape`, `Calm`).
+  - **Zero-GTK Hardware & Waybar Client (`hypr-panel-ctl`):** AULA F75 rotary knob (`code:193` / `code:192` / `code:194`) adjusts MPD volume silently in `±2%` steps and toggles playback via Unix socket (`hypr-panel-ctl mpd ...`); mouse DPI button (`XF86AudioNext`) skips tracks across workspaces and fullscreen games with zero OSD popups.
+  - **Unified Popover Daemon (`hypr-panel`):** Resident native Rust + GTK 4 (`gtk4-layer-shell`) daemon (`tools/hypr-panel`) hosting both the Media Popover and PulseAudio/PipeWire Audio Popover, event-driven Waybar streaming (`hypr-panel-ctl waybar`), strict MPD-first priority (`MPD Playing` > `MPRIS Playing` > `MPD Paused` > `MPRIS Paused`), persistent MPD `idle` + native D-Bus MPRIS2 + native `libpulse` event monitoring, in-process cover-art decoding/cropping (`82×82` card-locked, zero `glycin`/`bwrap`), live 6-theme CSS hot-reload, and MPD-only playlist switcher (`Mix`, `Headrape`, `Calm`).
 
 ### Required Packages (`rmpc` + `mpd`)
 
@@ -241,23 +241,46 @@ cd ~/dotfiles
 
 ---
 
-## Native Waybar Media Daemon & Popover (`hypr-media`)
+## Unified Headless Hyprland Daemon (`hypr-daemon`)
 
-`hypr-media` (`tools/hypr-media`) replaces the legacy Python/Bash Waybar media scripts with a single compiled Rust binary using **GTK 4** + **`gtk4-layer-shell`** (`GSK_RENDERER=cairo`, `GDK_DISABLE=vulkan,gl`).
+`hypr-daemon` (`tools/hypr-daemon`) consolidates automatic/manual Game Mode, zero-fork NVIDIA GPU telemetry, the `empty` workspace submap controller, and `Super + D` show-desktop into one lightweight Rust binary with **zero idle CPU** and **zero idle Waybar forks**.
 
-- **Event-Driven & Zero Polling:** Maintains a persistent TCP `idle` connection to MPD (`127.0.0.1:6600`), subscribes to session D-Bus MPRIS2 signals via `gio::DBusConnection`, queries the focused Hyprland monitor via `.socket.sock`, extracts cover art natively (`readpicture`/`albumart` + folder fallback) into an in-RAM texture cache, and streams deduplicated JSON updates to primary and secondary Waybars.
-- **Instant Toggle & Live Theme Hot-Reload:** Pre-initializes the GTK 4 layer-shell surface in `hypr-media.service` (`~/.config/systemd/user/hypr-media.service`), watches `~/.config/hypr/themes/current/` via `gio::FileMonitor`, and receives `hypr-media reload-theme` notifications from `theme-engine.py` across all 6 themes.
-- **Subcommands:** `daemon`, `toggle`, `waybar [--once] [N]`, `action <cmd> [val]`, `switch-playlist <name>`, `reload-theme`, `status-json`, `theme-info`.
+- **Game Mode (Auto + Manual):** Blocks on Hyprland's `.socket2.sock` via `poll(2)`, tracks game windows (`j/clients` + `openwindow`/`closewindow`), handles `Super + Shift + G` / Waybar pill toggles (`hypr-daemon gamemode toggle`), batches `eval hl.config(...)` overrides on `0 -> 1`, writes `$XDG_RUNTIME_DIR/hypr-gamemode.state`, and restores cleanly on `1 -> 0` or `SIGTERM`/`SIGINT`.
+- **Zero-Fork NVML GPU Telemetry (`hypr-daemon waybar-gpu`):** Dynamically loads `libnvidia-ml.so.1` once and pauses telemetry immediately on an internal `Condvar` while Game Mode is active (0 ms delay, zero `nvidia-smi` interrupts mid-game).
+- **Empty-Workspace Submap & Show Desktop:** Synchronizes the `empty` type-to-search Rofi submap on `.socket2.sock` events via batched IPC (`0` polling) and implements `hypr-daemon show-desktop`.
+- **Deployed config:** `~/.config/hypr-gamemode/config.toml`
+- **User service:** `~/.config/systemd/user/hypr-daemon.service` (`PartOf=graphical-session.target`)
 
-### Build & Install (`rust` / `cargo`, `gtk4`, `gtk4-layer-shell` required)
+### Build & Install (`rust` / `cargo` required)
 
 ```bash
-sudo pacman -S --needed rust gtk4 gtk4-layer-shell
-cd ~/dotfiles/tools/hypr-media
+cd ~/dotfiles/tools/hypr-daemon
 cargo build --release
-install -Dm755 target/release/hypr-media ~/.local/bin/hypr-media
+install -Dm755 target/release/hypr-daemon ~/.local/bin/hypr-daemon
 systemctl --user daemon-reload
-systemctl --user enable --now hypr-media.service
+systemctl --user enable --now hypr-daemon.service
+```
+
+---
+
+## Unified Waybar Media & Audio Popover Daemon (`hypr-panel` + `hypr-panel-ctl`)
+
+`hypr-panel` (`tools/hypr-panel`) splits into two binaries from one Cargo workspace: a resident GTK 4 + `gtk4-layer-shell` daemon (`hypr-panel daemon`, `GSK_RENDERER=cairo`, `GDK_DISABLE=vulkan,gl`) and a pure-`std` zero-GTK client (`hypr-panel-ctl`) linked solely to `libc` / `libgcc_s`.
+
+- **Zero-Fork Event-Driven Backends:** Persistent TCP `idle` to MPD (`127.0.0.1:6600`), native `gio::DBusConnection` MPRIS2 subscription, and native `libpulse-binding` `ThreadedMainloop` callbacks for output/mic volume, mute, sink/port switching, and per-app routing—eliminating `wpctl`/`pactl`/`playerctl` subprocesses.
+- **In-Process Locked Cover Art:** Decodes MPD (`readpicture`/`albumart` + folder fallback) and file/remote cover bytes in-process via the `image` crate, center-crops 1:1, resizes to `82×82` `gdk::MemoryTexture` with locked GTK measurement (zero card stretching, zero `glycin`/`bwrap`).
+- **Live 6-Theme Hot-Reload:** Watches `~/.config/hypr/themes/current/` via dual `gio::FileMonitor`s and receives instant `hypr-panel-ctl reload-theme` pings from `theme-engine.py`.
+
+### Build & Install (`rust` / `cargo`, `gtk4`, `gtk4-layer-shell`, `libpulse` required)
+
+```bash
+sudo pacman -S --needed rust gtk4 gtk4-layer-shell libpulse
+cd ~/dotfiles/tools/hypr-panel
+cargo build --release
+install -Dm755 target/release/hypr-panel ~/.local/bin/hypr-panel
+install -Dm755 target/release/hypr-panel-ctl ~/.local/bin/hypr-panel-ctl
+systemctl --user daemon-reload
+systemctl --user enable --now hypr-panel.service
 ```
 
 ---

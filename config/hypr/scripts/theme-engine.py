@@ -764,13 +764,13 @@ def reload_rmpc_theme(theme_path: Path) -> None:
     )
 
 
-def reload_hypr_media_theme() -> None:
-    """Push live theme reload to the resident hypr-media daemon without blocking."""
-    hypr_media_bin = shutil.which("hypr-media") or str(HOME / ".local/bin/hypr-media")
-    if not os.access(hypr_media_bin, os.X_OK):
+def reload_hypr_panel_theme() -> None:
+    """Push live theme reload to the resident hypr-panel daemon without blocking."""
+    ctl_bin = shutil.which("hypr-panel-ctl") or str(HOME / ".local/bin/hypr-panel-ctl")
+    if not os.access(ctl_bin, os.X_OK):
         return
     subprocess.Popen(
-        [hypr_media_bin, "reload-theme"],
+        [ctl_bin, "reload-theme"],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -1354,8 +1354,12 @@ def _reload_waybar_and_swayosd() -> None:
             time.sleep(0.05)
 
         for proc_name in restart_targets:
+            proc_env = None
+            if proc_name == "swayosd-server":
+                proc_env = {**os.environ, "GSK_RENDERER": "cairo", "GDK_DISABLE": "vulkan,gl"}
             subprocess.Popen(
                 [proc_name],
+                env=proc_env,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
@@ -1392,7 +1396,7 @@ def run_stage1_sweep(
         )
 
     reload_rmpc_theme(CONFIG_HOME / "rmpc/themes/hypr-active.ron")
-    reload_hypr_media_theme()
+    reload_hypr_panel_theme()
 
 
 def _sync_toolkit_and_desktop_hooks(palette: dict[str, Any]) -> None:

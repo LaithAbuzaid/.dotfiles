@@ -16,6 +16,8 @@
   ],
   "modules-right": [
     "hyprland/language",
+    "network",
+    "bluetooth",
     "wireplumber",
     "cpu",
     "memory",
@@ -65,12 +67,12 @@
     }
   },
   "custom/media": {
-    "exec": "hypr-media waybar 34",
+    "exec": "hypr-panel-ctl waybar 34",
     "return-type": "json",
-    "on-click": "hypr-media toggle",
-    "on-click-right": "hypr-media action play-pause",
-    "on-scroll-up": "hypr-media action next",
-    "on-scroll-down": "hypr-media action previous"
+    "on-click": "hypr-panel-ctl toggle media",
+    "on-click-right": "hypr-panel-ctl action play-pause",
+    "on-scroll-up": "hypr-panel-ctl action next",
+    "on-scroll-down": "hypr-panel-ctl action previous"
   },
   "hyprland/language": {
     "format": "{}",
@@ -105,7 +107,7 @@
       "󰕾"
     ],
     "scroll-step": 5,
-    "on-click": "~/.config/hypr/scripts/audio-popover.py",
+    "on-click": "hypr-panel-ctl toggle audio",
     "on-click-right": "pavucontrol"
   },
   "cpu": {
@@ -155,7 +157,7 @@
   },
   "custom/dnd": {
     "exec": "~/.config/hypr/scripts/dnd-toggle.sh --status",
-    "interval": 10,
+    "interval": "once",
     "signal": 8,
     "return-type": "json",
     "on-click": "~/.config/hypr/scripts/dnd-toggle.sh"

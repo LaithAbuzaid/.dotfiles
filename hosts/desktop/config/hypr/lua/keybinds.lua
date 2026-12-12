@@ -28,7 +28,7 @@ hl.bind(mod .. " + Escape",    hl.dsp.exec_cmd("hyprlock"),                     
 hl.bind(mod .. " + ALT + L",   hl.dsp.exec_cmd("hyprlock"),                              { submap_universal = true })
 hl.bind(mod .. " + SHIFT + N", hl.dsp.exec_cmd(scripts .. "/dnd-toggle.sh"),             { submap_universal = true })
 hl.bind(mod .. " + SHIFT + C", hl.dsp.exec_cmd("hyprpicker -a"),                         { submap_universal = true })
-hl.bind(mod .. " + SHIFT + G", hl.dsp.exec_cmd(scripts .. "/gamemode.sh"),               { submap_universal = true })
+hl.bind(mod .. " + SHIFT + G", hl.dsp.exec_cmd("hypr-daemon gamemode toggle"),    { submap_universal = true, description = "Toggle Game Mode (Zero Visual Overhead)" })
 
 -- Window Management
 hl.bind(mod .. " + Q",         hl.dsp.window.close(),                                                  { submap_universal = true })
@@ -79,7 +79,7 @@ hl.bind(mod .. " + Tab",         hl.dsp.focus({ workspace = "e+1" }), { submap_u
 hl.bind(mod .. " + SHIFT + Tab", hl.dsp.focus({ workspace = "e-1" }), { submap_universal = true })
 hl.bind(mod .. " + mouse_down",  hl.dsp.focus({ workspace = "e+1" }), { submap_universal = true })
 hl.bind(mod .. " + mouse_up",    hl.dsp.focus({ workspace = "e-1" }), { submap_universal = true })
-hl.bind(mod .. " + D",           hl.dsp.exec_cmd(scripts .. "/show-desktop.sh"), { submap_universal = true, description = "Show Desktop (Empty Workspace 1-5)" })
+hl.bind(mod .. " + D",           hl.dsp.exec_cmd("hypr-daemon show-desktop"),    { submap_universal = true, description = "Show Desktop (Empty Workspace 1-5)" })
 
 -- Scratchpad
 hl.bind(mod .. " + Grave",         hl.dsp.workspace.toggle_special("scratchpad"),       { submap_universal = true })
@@ -95,15 +95,15 @@ hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd(scripts .. "/screenshot.sh region
 hl.bind("SHIFT + Print",       hl.dsp.exec_cmd(scripts .. "/screenshot.sh full"),     { submap_universal = true })
 hl.bind(mod .. " + CTRL + S",  hl.dsp.exec_cmd(scripts .. "/screenshot.sh annotate"), { submap_universal = true })
 
--- Hardware Media & Volume (SwayOSD + playerctl)
+-- Hardware Media & Volume (SwayOSD + hypr-panel-ctl)
 hl.bind("XF86AudioRaiseVolume",  hl.dsp.exec_cmd("swayosd-client --output-volume +2"),           { locked = true, repeating = true, submap_universal = true })
 hl.bind("XF86AudioLowerVolume",  hl.dsp.exec_cmd("swayosd-client --output-volume -2"),           { locked = true, repeating = true, submap_universal = true })
 hl.bind("XF86AudioMute",         hl.dsp.exec_cmd("swayosd-client --output-volume mute-toggle"),  { locked = true, submap_universal = true })
 hl.bind("XF86AudioMicMute",      hl.dsp.exec_cmd("swayosd-client --input-volume mute-toggle"),   { locked = true, submap_universal = true })
-hl.bind("XF86AudioPlay",         hl.dsp.exec_cmd("playerctl play-pause"),                        { locked = true, submap_universal = true })
-hl.bind("XF86AudioPause",        hl.dsp.exec_cmd("playerctl play-pause"),                        { locked = true, submap_universal = true })
-hl.bind("XF86AudioNext",         hl.dsp.exec_cmd(scripts .. "/mpd-control.sh next"),             { locked = true, submap_universal = true, bypass = true, description = "MPD: Next Track" })
-hl.bind("XF86AudioPrev",         hl.dsp.exec_cmd("playerctl previous"),                          { locked = true, submap_universal = true })
+hl.bind("XF86AudioPlay",         hl.dsp.exec_cmd("hypr-panel-ctl action play-pause"),            { locked = true, submap_universal = true })
+hl.bind("XF86AudioPause",        hl.dsp.exec_cmd("hypr-panel-ctl action play-pause"),            { locked = true, submap_universal = true })
+hl.bind("XF86AudioNext",         hl.dsp.exec_cmd("hypr-panel-ctl mpd next"),                     { locked = true, submap_universal = true, bypass = true, description = "MPD: Next Track" })
+hl.bind("XF86AudioPrev",         hl.dsp.exec_cmd("hypr-panel-ctl action previous"),              { locked = true, submap_universal = true })
 
 -- Active-Window App Volume (hypr-appvol, 2% steps)
 hl.bind(mod .. " + ALT + mouse_down", hl.dsp.exec_cmd("hypr-appvol up"),   { submap_universal = true, description = "App Volume: Up (+2%)" })
@@ -112,7 +112,7 @@ hl.bind(mod .. " + ALT + Up",         hl.dsp.exec_cmd("hypr-appvol up"),   { rep
 hl.bind(mod .. " + ALT + Down",       hl.dsp.exec_cmd("hypr-appvol down"), { repeating = true, submap_universal = true, description = "App Volume: Down (-2%)" })
 hl.bind(mod .. " + ALT + M",          hl.dsp.exec_cmd("hypr-appvol mute"), { submap_universal = true, description = "App Volume: Toggle Mute" })
 
--- Type-to-Search Rofi on Empty Workspaces (auto-managed by empty-workspace-submap.py)
+-- Type-to-Search Rofi on Empty Workspaces (auto-managed by hypr-daemon)
 hl.define_submap("empty", function()
     hl.bind("Escape", hl.dsp.submap("reset"))
     local letters = "abcdefghijklmnopqrstuvwxyz"
@@ -143,6 +143,6 @@ hl.bind("F12", hl.dsp.global("discord:discord-toggle-go-live-streaming"), { subm
 
 
 -- AULA F75 Knob (MPD / rmpc Only: KEY_F14=code:192, KEY_F15=code:193, KEY_F16=code:194)
-hl.bind("code:193", hl.dsp.exec_cmd(scripts .. "/mpd-control.sh up"),     { submap_universal = true, bypass = true, description = "MPD: Volume Up" })
-hl.bind("code:192", hl.dsp.exec_cmd(scripts .. "/mpd-control.sh down"),   { submap_universal = true, bypass = true, description = "MPD: Volume Down" })
-hl.bind("code:194", hl.dsp.exec_cmd(scripts .. "/mpd-control.sh toggle"), { submap_universal = true, bypass = true, description = "MPD: Play/Pause" })
+hl.bind("code:193", hl.dsp.exec_cmd("hypr-panel-ctl mpd vol +2"), { submap_universal = true, bypass = true, description = "MPD: Volume Up" })
+hl.bind("code:192", hl.dsp.exec_cmd("hypr-panel-ctl mpd vol -2"), { submap_universal = true, bypass = true, description = "MPD: Volume Down" })
+hl.bind("code:194", hl.dsp.exec_cmd("hypr-panel-ctl mpd toggle"), { submap_universal = true, bypass = true, description = "MPD: Play/Pause" })

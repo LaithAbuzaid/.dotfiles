@@ -39,6 +39,7 @@ if pgrep -x rofi >/dev/null 2>&1; then
 fi
 
 exec python3 - "$MODE" "$WALL_BASE" "$CACHE_DIR" "$THEME" "$STATE_FILE" "$CUR_WALL_FILE" "$THUMB_SCRIPT" "$SET_SCRIPT" <<'PY'
+import importlib.util
 import json
 import os
 import subprocess
@@ -64,28 +65,27 @@ if cur_wall_file.is_file():
         current_wall = ""
 
 
+_thumb_mod = None
+
+
+def _get_thumb_mod():
+    global _thumb_mod
+    if _thumb_mod is None:
+        spec = importlib.util.spec_from_file_location("thumb_cache", thumb_script)
+        if spec is None or spec.loader is None:
+            return None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _thumb_mod = mod
+    return _thumb_mod
+
+
 def load_scope(scope: str) -> list[dict[str, str]]:
-    res = subprocess.run(
-        [
-            sys.executable,
-            thumb_script,
-            "--scope",
-            scope,
-            "--root",
-            wall_base,
-            "--cache-dir",
-            cache_dir,
-            "--json",
-        ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        text=True,
-        check=False,
-    )
-    if res.returncode != 0 or not res.stdout.strip():
+    mod = _get_thumb_mod()
+    if mod is None:
         return []
     try:
-        return json.loads(res.stdout).get("items", [])
+        return mod.sync_cache(Path(wall_base), Path(cache_dir), scope).get("items", [])
     except Exception:
         return []
 

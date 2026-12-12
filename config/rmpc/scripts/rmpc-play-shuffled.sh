@@ -13,7 +13,6 @@ MPD_HOST = os.environ.get("MPD_HOST", "127.0.0.1")
 MPD_PORT = int(os.environ.get("MPD_PORT", "6600"))
 MPD_TIMEOUT = 2.0
 CHUNK_SIZE = 1000
-WAYBAR_MEDIA_SIGNAL = 11
 ALLOWED_TABS = {"playlists", "directories"}
 
 
@@ -93,19 +92,6 @@ def notify_rmpc(pid: str, message: str) -> None:
         pass
 
 
-def notify_waybar() -> None:
-    try:
-        subprocess.Popen(
-            ["pkill", f"-RTMIN+{WAYBAR_MEDIA_SIGNAL}", "-x", "waybar"],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
-    except OSError:
-        pass
-
-
 def main() -> int:
     pid = os.environ.get("PID", "").strip()
     active_tab = get_active_tab(pid)
@@ -137,7 +123,6 @@ def main() -> int:
         if not mpd_send_list(cmds):
             return 1
 
-    notify_waybar()
     msg = f"Shuffled & playing {total} tracks" if total > 1 else "Playing track"
     notify_rmpc(pid, msg)
     return 0

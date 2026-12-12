@@ -143,6 +143,8 @@ tooltip label {
     color: @text_muted;
 }
 
+#network:hover,
+#bluetooth:hover,
 #cpu:hover,
 #memory:hover,
 #wireplumber:hover {

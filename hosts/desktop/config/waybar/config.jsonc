@@ -21,6 +21,8 @@
     ],
     "modules-right": [
       "hyprland/language",
+      "network",
+      "bluetooth",
       "wireplumber",
       "cpu",
       "memory",
@@ -76,12 +78,12 @@
       }
     },
     "custom/media": {
-      "exec": "hypr-media waybar 34",
+      "exec": "hypr-panel-ctl waybar 34",
       "return-type": "json",
-      "on-click": "hypr-media toggle",
-      "on-click-right": "hypr-media action play-pause",
-      "on-scroll-up": "hypr-media action next",
-      "on-scroll-down": "hypr-media action previous"
+      "on-click": "hypr-panel-ctl toggle media",
+      "on-click-right": "hypr-panel-ctl action play-pause",
+      "on-scroll-up": "hypr-panel-ctl action next",
+      "on-scroll-down": "hypr-panel-ctl action previous"
     },
     "hyprland/language": {
       "format": "{}",
@@ -116,7 +118,7 @@
         "󰕾"
       ],
       "scroll-step": 5,
-      "on-click": "~/.config/hypr/scripts/audio-popover.py",
+      "on-click": "hypr-panel-ctl toggle audio",
       "on-click-right": "pavucontrol"
     },
     "cpu": {
@@ -202,12 +204,12 @@
       }
     },
     "custom/media": {
-      "exec": "hypr-media waybar 44",
+      "exec": "hypr-panel-ctl waybar 44",
       "return-type": "json",
-      "on-click": "hypr-media toggle",
-      "on-click-right": "hypr-media action play-pause",
-      "on-scroll-up": "hypr-media action next",
-      "on-scroll-down": "hypr-media action previous"
+      "on-click": "hypr-panel-ctl toggle media",
+      "on-click-right": "hypr-panel-ctl action play-pause",
+      "on-scroll-up": "hypr-panel-ctl action next",
+      "on-scroll-down": "hypr-panel-ctl action previous"
     },
     "clock": {
       "format": "{:%H:%M · %a %d %b}",
@@ -225,16 +227,12 @@
       }
     },
     "custom/gamemode": {
-      "exec": "~/.config/hypr/scripts/gamemode-status.sh",
-      "interval": "once",
-      "signal": 9,
+      "exec": "hypr-daemon waybar-gamemode",
       "return-type": "json",
-      "on-click": "~/.config/hypr/scripts/gamemode.sh"
+      "on-click": "hypr-daemon gamemode toggle"
     },
     "custom/gpu": {
-      "exec": "~/.config/hypr/scripts/gpu-status.sh",
-      "interval": 8,
-      "signal": 10,
+      "exec": "hypr-daemon waybar-gpu",
       "return-type": "json",
       "on-click": "kitty -e btop"
     },

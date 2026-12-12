@@ -76,7 +76,7 @@ hl.bind(mod .. " + Tab",         hl.dsp.focus({ workspace = "e+1" }), { submap_u
 hl.bind(mod .. " + SHIFT + Tab", hl.dsp.focus({ workspace = "e-1" }), { submap_universal = true })
 hl.bind(mod .. " + mouse_down",  hl.dsp.focus({ workspace = "e+1" }), { submap_universal = true })
 hl.bind(mod .. " + mouse_up",    hl.dsp.focus({ workspace = "e-1" }), { submap_universal = true })
-hl.bind(mod .. " + D",           hl.dsp.exec_cmd(scripts .. "/show-desktop.sh"), { submap_universal = true, description = "Show Desktop (Empty Workspace 1-5)" })
+hl.bind(mod .. " + D",           hl.dsp.exec_cmd("hypr-daemon show-desktop"),    { submap_universal = true, description = "Show Desktop (Empty Workspace 1-5)" })
 
 -- Scratchpad
 hl.bind(mod .. " + Grave",         hl.dsp.workspace.toggle_special("scratchpad"),       { submap_universal = true })
@@ -92,17 +92,17 @@ hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd(scripts .. "/screenshot.sh region
 hl.bind("SHIFT + Print",       hl.dsp.exec_cmd(scripts .. "/screenshot.sh full"),     { submap_universal = true })
 hl.bind(mod .. " + CTRL + S",  hl.dsp.exec_cmd(scripts .. "/screenshot.sh annotate"), { submap_universal = true })
 
--- Hardware Media, Volume, Brightness (SwayOSD + playerctl)
+-- Hardware Media, Volume, Brightness (SwayOSD + hypr-panel-ctl)
 hl.bind("XF86AudioRaiseVolume",  hl.dsp.exec_cmd("swayosd-client --output-volume raise"),        { locked = true, repeating = true, submap_universal = true })
 hl.bind("XF86AudioLowerVolume",  hl.dsp.exec_cmd("swayosd-client --output-volume lower"),        { locked = true, repeating = true, submap_universal = true })
 hl.bind("XF86AudioMute",         hl.dsp.exec_cmd("swayosd-client --output-volume mute-toggle"),  { locked = true, submap_universal = true })
 hl.bind("XF86AudioMicMute",      hl.dsp.exec_cmd("swayosd-client --input-volume mute-toggle"),   { locked = true, submap_universal = true })
 hl.bind("XF86MonBrightnessUp",   hl.dsp.exec_cmd("swayosd-client --brightness raise"),           { locked = true, repeating = true, submap_universal = true })
 hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("swayosd-client --brightness lower"),           { locked = true, repeating = true, submap_universal = true })
-hl.bind("XF86AudioPlay",         hl.dsp.exec_cmd("playerctl play-pause"),                        { locked = true, submap_universal = true })
-hl.bind("XF86AudioPause",        hl.dsp.exec_cmd("playerctl play-pause"),                        { locked = true, submap_universal = true })
-hl.bind("XF86AudioNext",         hl.dsp.exec_cmd("playerctl next"),                              { locked = true, submap_universal = true })
-hl.bind("XF86AudioPrev",         hl.dsp.exec_cmd("playerctl previous"),                          { locked = true, submap_universal = true })
+hl.bind("XF86AudioPlay",         hl.dsp.exec_cmd("hypr-panel-ctl action play-pause"),            { locked = true, submap_universal = true })
+hl.bind("XF86AudioPause",        hl.dsp.exec_cmd("hypr-panel-ctl action play-pause"),            { locked = true, submap_universal = true })
+hl.bind("XF86AudioNext",         hl.dsp.exec_cmd("hypr-panel-ctl action next"),                  { locked = true, submap_universal = true })
+hl.bind("XF86AudioPrev",         hl.dsp.exec_cmd("hypr-panel-ctl action previous"),              { locked = true, submap_universal = true })
 
 -- Active-Window App Volume (hypr-appvol, 2% steps)
 hl.bind(mod .. " + ALT + mouse_down", hl.dsp.exec_cmd("hypr-appvol up"),   { submap_universal = true, description = "App Volume: Up (+2%)" })
@@ -111,7 +111,7 @@ hl.bind(mod .. " + ALT + Up",         hl.dsp.exec_cmd("hypr-appvol up"),   { rep
 hl.bind(mod .. " + ALT + Down",       hl.dsp.exec_cmd("hypr-appvol down"), { repeating = true, submap_universal = true, description = "App Volume: Down (-2%)" })
 hl.bind(mod .. " + ALT + M",          hl.dsp.exec_cmd("hypr-appvol mute"), { submap_universal = true, description = "App Volume: Toggle Mute" })
 
--- Type-to-Search Rofi on Empty Workspaces (auto-managed by empty-workspace-submap.py)
+-- Type-to-Search Rofi on Empty Workspaces (auto-managed by hypr-daemon)
 hl.define_submap("empty", function()
     hl.bind("Escape", hl.dsp.submap("reset"))
     local letters = "abcdefghijklmnopqrstuvwxyz"

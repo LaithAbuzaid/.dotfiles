@@ -300,8 +300,10 @@ def describe_action(disp, arg):
             return ("System", "Lock Screen (Hyprlock)")
         if "dnd-toggle.sh" in arg:
             return ("System", "Toggle Do Not Disturb (Mako)")
-        if "gamemode.sh" in arg:
+        if "gamemode.sh" in arg or "hypr-daemon gamemode" in arg:
             return ("System", "Toggle Game Mode (Zero Visual Overhead)")
+        if "show-desktop" in arg:
+            return ("Workspaces", "Show Desktop (Empty Workspace 1-5)")
         if "screenshot.sh region" in arg:
             return ("Capture/Media", "Region Screenshot (Clip + File)")
         if "screenshot.sh full" in arg:
@@ -314,8 +316,8 @@ def describe_action(disp, arg):
             return ("Capture/Media", "Mic Mute Toggle (SwayOSD)")
         if "swayosd-client --brightness" in arg:
             return ("Capture/Media", "Backlight Up / Down (SwayOSD)")
-        if "playerctl" in arg:
-            return ("Capture/Media", "Media Play / Pause / Next / Prev")
+        if "playerctl" in arg or "hypr-panel-ctl" in arg:
+            return ("Capture/Media", "Media Play / Pause / Next / Prev / Volume")
         return ("System", f"Run {base_arg or arg}")
     if disp == "killactive":
         return ("Windows", "Close Active Window")

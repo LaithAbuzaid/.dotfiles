@@ -312,7 +312,9 @@ def describe_action(disp, arg):
             return ("Capture/Media", "Mic Mute Toggle (SwayOSD)")
         if "swayosd-client --brightness" in arg:
             return ("Capture/Media", "Backlight Up / Down (SwayOSD)")
-        if "playerctl" in arg:
+        if "show-desktop" in arg:
+            return ("Workspaces", "Show Desktop (Empty Workspace 1-5)")
+        if "playerctl" in arg or "hypr-panel-ctl" in arg:
             return ("Capture/Media", "Media Play / Pause / Next / Prev")
         return ("System", f"Run {base_arg or arg}")
     if disp == "killactive":

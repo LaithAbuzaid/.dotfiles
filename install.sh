@@ -547,53 +547,100 @@ deploy_profile_extras() {
     fi
 }
 
-build_and_install_hypr_media() {
-    local crate_dir="$REPO_DIR/tools/hypr-media"
-    local bin_dst="$HOME/.local/bin/hypr-media"
-    local unit_src="$REPO_DIR/config/systemd/user/hypr-media.service"
-    local unit_dst="$HOME/.config/systemd/user/hypr-media.service"
+build_and_install_rust_tools() {
+    local panel_dir="$REPO_DIR/tools/hypr-panel"
+    local panel_bin="$HOME/.local/bin/hypr-panel"
+    local panel_ctl_bin="$HOME/.local/bin/hypr-panel-ctl"
+    local panel_unit_src="$REPO_DIR/config/systemd/user/hypr-panel.service"
+    local panel_unit_dst="$HOME/.config/systemd/user/hypr-panel.service"
 
-    deploy_file "$unit_src" "$unit_dst"
+    local daemon_dir="$REPO_DIR/tools/hypr-daemon"
+    local daemon_bin="$HOME/.local/bin/hypr-daemon"
+    local daemon_unit_src="$REPO_DIR/config/systemd/user/hypr-daemon.service"
+    local daemon_unit_dst="$HOME/.config/systemd/user/hypr-daemon.service"
 
-    if [ ! -d "$crate_dir" ]; then
+    deploy_file "$panel_unit_src" "$panel_unit_dst"
+    deploy_file "$daemon_unit_src" "$daemon_unit_dst"
+
+    if [ "$DRY_RUN" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
+        systemctl --user disable --now hypr-media.service hypr-gamemode.service >/dev/null 2>&1 || true
+        rm -f \
+            "$HOME/.config/systemd/user/hypr-media.service" \
+            "$HOME/.config/systemd/user/hypr-gamemode.service" \
+            "$HOME/.local/bin/hypr-media" \
+            "$HOME/.local/bin/hypr-gamemode"
+    fi
+
+    if ! command -v cargo >/dev/null 2>&1; then
+        log_info "Skipping hypr-panel / hypr-daemon builds (requires rust/cargo; see README.md)."
         return 0
     fi
 
-    if ! command -v cargo >/dev/null 2>&1 || ! pkg-config --exists gtk4 gtk4-layer-shell-0 2>/dev/null; then
-        log_info "Skipping hypr-media build (requires rust/cargo, gtk4, gtk4-layer-shell; see README.md)."
-        return 0
-    fi
-
-    if [ "$DRY_RUN" -eq 1 ]; then
-        log_dry "Would build tools/hypr-media (--release), install $bin_dst, and enable/start hypr-media.service"
-        return 0
-    fi
-
-    local needs_build=0
-    if [ ! -x "$bin_dst" ] || [ "$crate_dir/Cargo.toml" -nt "$bin_dst" ]; then
-        needs_build=1
-    elif find "$crate_dir/src" -type f -newer "$bin_dst" | grep -q .; then
-        needs_build=1
-    fi
-
-    if [ "$needs_build" -eq 1 ]; then
-        log_info "Building hypr-media (native Rust GTK4 media daemon)..."
-        if (cd "$crate_dir" && cargo build --release >/dev/null); then
-            install -Dm755 "$crate_dir/target/release/hypr-media" "$bin_dst"
-            log_ok "Installed $bin_dst"
+    if [ -d "$panel_dir" ] && pkg-config --exists gtk4 gtk4-layer-shell-0 libpulse 2>/dev/null; then
+        if [ "$DRY_RUN" -eq 1 ]; then
+            log_dry "Would build tools/hypr-panel (--release), install hypr-panel + hypr-panel-ctl, and enable hypr-panel.service"
         else
-            log_warn "cargo build failed for hypr-media (continuing)."
-            return 0
+            local needs_panel=0
+            if [ ! -x "$panel_bin" ] || [ ! -x "$panel_ctl_bin" ] || [ "$panel_dir/Cargo.toml" -nt "$panel_bin" ]; then
+                needs_panel=1
+            elif find "$panel_dir/daemon/src" "$panel_dir/ctl/src" -type f -newer "$panel_bin" 2>/dev/null | grep -q .; then
+                needs_panel=1
+            fi
+
+            if [ "$needs_panel" -eq 1 ]; then
+                log_info "Building hypr-panel & hypr-panel-ctl (native Rust GTK4 + PulseAudio daemon & zero-GTK client)..."
+                if (cd "$panel_dir" && cargo build --release >/dev/null); then
+                    install -Dm755 "$panel_dir/target/release/hypr-panel" "$panel_bin"
+                    install -Dm755 "$panel_dir/target/release/hypr-panel-ctl" "$panel_ctl_bin"
+                    log_ok "Installed $panel_bin and $panel_ctl_bin"
+                else
+                    log_warn "cargo build failed for hypr-panel (continuing)."
+                fi
+            else
+                UNCHANGED_COUNT=$((UNCHANGED_COUNT + 1))
+            fi
+
+            if command -v systemctl >/dev/null 2>&1 && [ -x "$panel_bin" ]; then
+                systemctl --user daemon-reload >/dev/null 2>&1 || true
+                systemctl --user enable --now hypr-panel.service >/dev/null 2>&1 \
+                    || systemctl --user enable hypr-panel.service >/dev/null 2>&1 \
+                    || true
+            fi
         fi
     else
-        UNCHANGED_COUNT=$((UNCHANGED_COUNT + 1))
+        log_info "Skipping hypr-panel build (requires gtk4, gtk4-layer-shell, libpulse; see README.md)."
     fi
 
-    if command -v systemctl >/dev/null 2>&1 && [ -x "$bin_dst" ]; then
-        systemctl --user daemon-reload >/dev/null 2>&1 || true
-        systemctl --user enable --now hypr-media.service >/dev/null 2>&1 \
-            || systemctl --user enable hypr-media.service >/dev/null 2>&1 \
-            || true
+    if [ -d "$daemon_dir" ]; then
+        if [ "$DRY_RUN" -eq 1 ]; then
+            log_dry "Would build tools/hypr-daemon (--release), install hypr-daemon, and enable hypr-daemon.service"
+        else
+            local needs_daemon=0
+            if [ ! -x "$daemon_bin" ] || [ "$daemon_dir/Cargo.toml" -nt "$daemon_bin" ]; then
+                needs_daemon=1
+            elif find "$daemon_dir/src" -type f -newer "$daemon_bin" 2>/dev/null | grep -q .; then
+                needs_daemon=1
+            fi
+
+            if [ "$needs_daemon" -eq 1 ]; then
+                log_info "Building hypr-daemon (Game Mode, NVML GPU stream, empty-workspace submap)..."
+                if (cd "$daemon_dir" && cargo build --release >/dev/null); then
+                    install -Dm755 "$daemon_dir/target/release/hypr-daemon" "$daemon_bin"
+                    log_ok "Installed $daemon_bin"
+                else
+                    log_warn "cargo build failed for hypr-daemon (continuing)."
+                fi
+            else
+                UNCHANGED_COUNT=$((UNCHANGED_COUNT + 1))
+            fi
+
+            if command -v systemctl >/dev/null 2>&1 && [ -x "$daemon_bin" ]; then
+                systemctl --user daemon-reload >/dev/null 2>&1 || true
+                systemctl --user enable --now hypr-daemon.service >/dev/null 2>&1 \
+                    || systemctl --user enable hypr-daemon.service >/dev/null 2>&1 \
+                    || true
+            fi
+        fi
     fi
 }
 
@@ -634,6 +681,7 @@ install_user_configs() {
     fi
     deploy_file "$REPO_DIR/config/mpd/mpd.conf" "$HOME/.config/mpd/mpd.conf"
     deploy_tree "$REPO_DIR/config/systemd/user/mpd.service.d" "$HOME/.config/systemd/user/mpd.service.d"
+    deploy_tree "$REPO_DIR/config/hypr-gamemode" "$HOME/.config/hypr-gamemode"
     if [ "$DRY_RUN" -eq 0 ]; then
         mkdir -p \
             "$HOME/.config/mpd/playlists" \
@@ -692,7 +740,7 @@ install_user_configs() {
     install_obsidian_snippet
     install_vscodium_extensions
     apply_spicetify_theme
-    build_and_install_hypr_media
+    build_and_install_rust_tools
 
     # User services & KDE menu cache
     if [ "$DRY_RUN" -eq 0 ]; then
