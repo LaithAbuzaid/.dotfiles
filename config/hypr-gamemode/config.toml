@@ -37,7 +37,7 @@ enter_commands = [
 
 # Sent to .socket.sock when exiting Game Mode (1 -> 0) or on clean shutdown while active.
 # Tip: use "reload config-only" if you want to skip monitor re-initialization on dual-display setups.
-exit_command = "reload"
+exit_command = "reload config-only"
 
 # Optional shell command hooks executed via `sh -c` (empty by default).
 # To sync with your desktop Waybar Game Mode pill & pause GPU polling (~/.config/hypr/scripts/{gamemode,gpu}-status.sh):

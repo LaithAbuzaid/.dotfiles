@@ -26,6 +26,9 @@ hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
 hl.env("LIBVA_DRIVER_NAME", "nvidia")
 hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
 hl.env("NVD_BACKEND", "direct")
+hl.env("__GL_SHADER_DISK_CACHE", "1")
+hl.env("__GL_SHADER_DISK_CACHE_SIZE", "10737418240")
+hl.env("__GL_SHADER_DISK_CACHE_SKIP_CLEANUP", "1")
 
 -- Native pixel clarity for Steam, Rainbow Six Siege, osu!, and XWayland apps
 hl.config({

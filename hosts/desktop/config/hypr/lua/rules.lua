@@ -113,6 +113,13 @@ hl.window_rule({
     immediate    = true,
 })
 
+-- Deadlock (AppID 1422450): prioritize 144Hz VRR + direct scanout over tearing
+hl.window_rule({
+    name      = "deadlock-vrr-override",
+    match     = { class = "^(steam_app_1422450)$" },
+    immediate = false,
+})
+
 -- File dialogs & Picture-in-Picture
 hl.window_rule({
     name  = "file-dialogs",
