@@ -63,6 +63,17 @@ hl.window_rule({
     size = "320 360",
 })
 
+hl.window_rule({
+    name         = "rmpc-fzf-picker",
+    match        = { class = "^(rmpc-fzf-picker)$" },
+    float        = true,
+    center       = true,
+    size         = "880 540",
+    stay_focused = true,
+    dim_around   = true,
+    animation    = "popin 95%",
+})
+
 -- Steam Friends List, settings, and notification popups
 hl.window_rule({
     name             = "steam-dialogs",
@@ -114,11 +125,13 @@ hl.window_rule({
     immediate    = true,
 })
 
--- Deadlock (AppID 1422450): prioritize 144Hz VRR + direct scanout over tearing
+-- Deadlock (AppID 1422450): keep 144Hz VRR (misc.vrr=2) while bypassing direct_scanout=2
+-- (NVIDIA 620.x + Proton Wayland XB24 buffers fail KMS AddFB2 import and trigger a DP-1 modeset loop)
 hl.window_rule({
     name      = "deadlock-vrr-override",
     match     = { class = "^(steam_app_1422450|project8\\.exe|deadlock\\.exe)$" },
     immediate = false,
+    content   = "none",
 })
 
 -- File dialogs & Picture-in-Picture

@@ -681,6 +681,7 @@ install_user_configs() {
     fi
     deploy_file "$REPO_DIR/config/mpd/mpd.conf" "$HOME/.config/mpd/mpd.conf"
     deploy_tree "$REPO_DIR/config/systemd/user/mpd.service.d" "$HOME/.config/systemd/user/mpd.service.d"
+    deploy_file "$REPO_DIR/config/systemd/user/easyeffects.service" "$HOME/.config/systemd/user/easyeffects.service"
     deploy_tree "$REPO_DIR/config/hypr-gamemode" "$HOME/.config/hypr-gamemode"
     if [ "$DRY_RUN" -eq 0 ]; then
         mkdir -p \
@@ -744,18 +745,30 @@ install_user_configs() {
 
     # User services & KDE menu cache
     if [ "$DRY_RUN" -eq 0 ]; then
+        if command -v easyeffects >/dev/null 2>&1; then
+            rm -f "$HOME/.config/autostart/com.github.wwmm.easyeffects.desktop"
+        fi
         if command -v systemctl >/dev/null 2>&1; then
             systemctl --user disable --now mpd.socket >/dev/null 2>&1 || true
             systemctl --user daemon-reload >/dev/null 2>&1 || true
             systemctl --user enable --now mpd.service >/dev/null 2>&1 \
                 || systemctl --user enable mpd.service >/dev/null 2>&1 \
                 || true
+            if command -v easyeffects >/dev/null 2>&1; then
+                systemctl --user enable --now easyeffects.service >/dev/null 2>&1 \
+                    || systemctl --user enable easyeffects.service >/dev/null 2>&1 \
+                    || true
+            fi
         fi
         if command -v kbuildsycoca6 >/dev/null 2>&1; then
             XDG_MENU_PREFIX=plasma- kbuildsycoca6 >/dev/null 2>&1 || true
         fi
     else
-        log_dry "Would enable/start user mpd.service and refresh kbuildsycoca6"
+        if command -v easyeffects >/dev/null 2>&1; then
+            log_dry "Would remove ~/.config/autostart/com.github.wwmm.easyeffects.desktop and enable/start user mpd.service and easyeffects.service, and refresh kbuildsycoca6"
+        else
+            log_dry "Would enable/start user mpd.service and refresh kbuildsycoca6"
+        fi
     fi
 }
 
