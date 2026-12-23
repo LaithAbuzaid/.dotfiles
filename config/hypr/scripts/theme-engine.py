@@ -1524,7 +1524,8 @@ def run_bg_worker(
         rendered = render_all_templates(palette, wallpaper_path)
 
         if not only_sddm:
-            _reload_waybar_and_swayosd()
+            if not is_restore:
+                _reload_waybar_and_swayosd()
             apply_stage2_files(palette, rendered)
             _sync_toolkit_and_desktop_hooks(palette)
             sync_spicetify(
@@ -2045,7 +2046,8 @@ def main() -> int:
                 bool(args.restore) and not os.environ.get("WAYLAND_DISPLAY")
             )
             if sync_mode:
-                _reload_waybar_and_swayosd()
+                if not args.restore:
+                    _reload_waybar_and_swayosd()
                 apply_stage2_files(palette, rendered)
                 _sync_toolkit_and_desktop_hooks(palette)
                 sync_spicetify(

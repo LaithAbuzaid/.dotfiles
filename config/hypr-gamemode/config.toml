@@ -7,10 +7,12 @@ match_classes = [
     "gamescope",
     "minecraft*",
     "osu!",
+    "osu!*",
+    "project8.exe",
+    "deadlock.exe",
     "eldenring.exe",
     "RainbowSix.exe",
     # Additional examples from ~/.config/hypr/lua/rules.lua:
-    # "osu!*",
     # "cemu",
     # "cs2",
     # "sekiro*",
@@ -26,6 +28,7 @@ enter_commands = [
     "eval hl.config({ general = { gaps_in = 0 } })",
     "eval hl.config({ general = { gaps_out = 0 } })",
     "eval hl.config({ decoration = { rounding = 0 } })",
+    "eval hl.config({ cursor = { no_hardware_cursors = 1 } })",
     # Legacy hyprlang `.conf` equivalents (for non-Lua setups only):
     # "keyword animations:enabled 0",
     # "keyword decoration:shadow:enabled 0",

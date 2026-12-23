@@ -102,10 +102,11 @@ hl.window_rule({
 hl.window_rule({
     name         = "gaming-fullscreen-low-latency",
     match        = {
-        class = "^(steam_app_.*|gamescope|[Oo]su!.*|[Mm]inecraft.*|[Cc]emu|cs2|[Rr]ainbow[Ss]ix.*|[Ee]lden[Rr]ing.*|[Ss]ekiro.*)$",
+        class = "^(steam_app_.*|gamescope|[Oo]su!.*|[Mm]inecraft.*|[Cc]emu|cs2|[Rr]ainbow[Ss]ix.*|[Ee]lden[Rr]ing.*|[Ss]ekiro.*|project8\\.exe|deadlock\\.exe)$",
     },
     fullscreen   = true,
     idle_inhibit = "fullscreen",
+    content      = "game",
     no_blur      = true,
     no_shadow    = true,
     no_anim      = true,
@@ -116,7 +117,7 @@ hl.window_rule({
 -- Deadlock (AppID 1422450): prioritize 144Hz VRR + direct scanout over tearing
 hl.window_rule({
     name      = "deadlock-vrr-override",
-    match     = { class = "^(steam_app_1422450)$" },
+    match     = { class = "^(steam_app_1422450|project8\\.exe|deadlock\\.exe)$" },
     immediate = false,
 })
 
